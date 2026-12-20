@@ -1,0 +1,48 @@
+== qwen3-hermes
+     25  eager flagged incomplete
+      0  eager: invalid args
+      0  eager: non-monotone
+      0  eager: stream≠nonstream
+      0  eager: unsound prefix
+    241  earlystream calls
+    352  outputs
+    352  sglang nonstream agrees
+    328  sglang stream agrees
+     24  sglang stream differs
+     24  sglang stream≠own nonstream
+      0  strict: invalid args
+      0  strict: non-monotone
+      0  strict: stream≠nonstream
+      0  strict: unsound prefix
+     46  truncated (length)
+    343  vllm nonstream agrees
+      9  vllm nonstream differs
+    327  vllm stream agrees
+     25  vllm stream differs
+     27  vllm stream≠own nonstream
+    212  with <tool_call>/<function=
+== qwen3-xml
+     27  eager flagged incomplete
+      0  eager: invalid args
+      0  eager: non-monotone
+      0  eager: stream≠nonstream
+      0  eager: unsound prefix
+    330  earlystream calls
+    352  outputs
+    307  sglang nonstream agrees
+     45  sglang nonstream differs
+    308  sglang stream agrees
+     44  sglang stream differs
+     29  sglang stream≠own nonstream
+      0  strict: invalid args
+      0  strict: non-monotone
+      0  strict: stream≠nonstream
+      0  strict: unsound prefix
+     43  truncated (length)
+    309  vllm nonstream agrees
+     43  vllm nonstream differs
+    309  vllm stream agrees
+     43  vllm stream differs
+     27  vllm stream≠own nonstream
+    289  with <tool_call>/<function=
+disagreements written: 233

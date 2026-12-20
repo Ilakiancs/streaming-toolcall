@@ -29,6 +29,9 @@ PARAM_OPEN, FUNC_OPEN, FUNC_CLOSE, PARAM_CLOSE = '<parameter=', '<function=', '<
 TERMINATORS = [a + PARAM_CLOSE + b + c for a in ('', '\n') for b in ('', '\n') for c in (PARAM_OPEN, FUNC_CLOSE)] \
     + ['\n' + PARAM_OPEN, '\n' + FUNC_CLOSE]
 NULLS = ('null', 'None')
+import re as _re
+_INT = _re.compile(r'[+-]?\d+')
+_NUM = _re.compile(r'[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?')
 PY_LITERALS = {'True': 'true', 'False': 'false', 'None': 'null'}
 
 
@@ -65,12 +68,20 @@ def coerce(raw: str, types: set[str]):
     if 'null' in types and raw in NULLS:
         return None
     if types - {'string', 'null'}:
+        t = raw.strip()
         try:
-            v = json.loads(PY_LITERALS.get(raw.strip(), raw))
+            v = json.loads(PY_LITERALS.get(t, t))
             if _fits(v, types):
                 return v
         except (json.JSONDecodeError, ValueError):
             pass
+        # Numbers JSON rejects but the schema makes unambiguous: leading zeros ("00"), ".5", "+3".
+        # Found on held-out Qwen3.5 output (minute = 00 with "type": "integer").
+        if 'integer' in types and _INT.fullmatch(t):
+            return int(t)
+        if 'number' in types and _NUM.fullmatch(t):
+            f = float(t)
+            return int(f) if f.is_integer() and 'e' not in t.lower() and '.' not in t else f
     return raw
 
 

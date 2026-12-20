@@ -1,0 +1,11 @@
+qwen3-hermes  vllm      9  [engine] engine drops well-formed calls because another call is malformed or truncated
+qwen3-xml     sglang    2  [judgment] empty value for a boolean: earlystream "", engine false
+qwen3-xml     sglang   24  [engine] engine returns the unfinished (truncated) call
+qwen3-xml     sglang    3  [earlystream (weaker)] model stopped (EOS) inside a value, no close tags: engine recovers, earlystream rejects cleanly
+qwen3-xml     sglang    6  [judgment] string|null value `None`: earlystream null, engine "None" (template-dependent)
+qwen3-xml     sglang    7  [ambiguous/engine] value contains tool-call markup (prompt p03); inline cases: engine cuts the value, line-aligned: ambiguous
+qwen3-xml     vllm     24  [engine] engine returns the unfinished (truncated) call
+qwen3-xml     vllm      3  [engine] model stopped (EOS) inside a value, no close tags: engine returns the call without the open value
+qwen3-xml     vllm      6  [judgment] string|null value `None`: earlystream null, engine "None" (template-dependent)
+qwen3-xml     vllm      7  [ambiguous/engine] value contains tool-call markup (prompt p03); inline cases: engine cuts the value, line-aligned: ambiguous
+total 91 unclassified 0 []

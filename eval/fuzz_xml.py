@@ -55,6 +55,8 @@ def render_value(r, v, sch):
         return r.choice(['None', 'null'])
     if isinstance(v, str):
         return v
+    if isinstance(v, int) and v >= 0 and r.random() < .3:
+        return '0' + str(v)                        # leading zero, as Qwen3.5 wrote "00" for minute (held-out)
     return json.dumps(v, ensure_ascii=False)
 
 
