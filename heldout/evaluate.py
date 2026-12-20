@@ -128,11 +128,16 @@ def _valid(s):
 
 
 # ------------------------------------------------------------------ engines
-def eval_vllm():
+def eval_vllm(parser_override=None, out_name='vllm'):
     from vllm.parser.parser_manager import ParserManager
+    if parser_override == 'earlystream':
+        from vllm.tool_parsers.abstract_tool_parser import ToolParserManager
+        ToolParserManager.import_tool_parser(str(ROOT / 'earlystream' / 'vllm_plugin.py'))
     from vllm.entrypoints.openai.chat_completion.protocol import ChatCompletionRequest
-    out = open(HERE / 'results-vllm.jsonl', 'w')
+    out = open(HERE / f'results-{out_name}.jsonl', 'w')
     for rec in records():
+        if parser_override == 'earlystream':
+            os.environ['EARLYSTREAM_FORMAT'] = 'hermes' if rec['family'] == 'qwen3-hermes' else 'qwen3_xml'
         tok = load_tok(rec['model'], rec['revision'])
         deltas = token_deltas(tok, rec['output_token_ids'], rec['raw_output'])
         res = {'id': rec['id']}
@@ -140,7 +145,7 @@ def eval_vllm():
             res['error'] = 'detok'; out.write(json.dumps(res) + '\n'); continue
         ids, ds = after_think(rec, rec['output_token_ids'], deltas)
         text = ''.join(ds)
-        cls = ParserManager.get_parser(tool_parser_name=ENGINE_PARSERS[rec['family']][0], reasoning_parser_name=None,
+        cls = ParserManager.get_parser(tool_parser_name=parser_override or ENGINE_PARSERS[rec['family']][0], reasoning_parser_name=None,
                                        enable_auto_tools=True, model_name=rec['model'], is_harmony=False, tokenizer=tok)
 
         def fresh():
@@ -250,4 +255,5 @@ def compare():
 
 
 if __name__ == '__main__':
-    {'earlystream': eval_earlystream, 'vllm': eval_vllm, 'sglang': eval_sglang, 'compare': compare}[sys.argv[1]]()
+    {'earlystream': eval_earlystream, 'vllm': eval_vllm, 'sglang': eval_sglang, 'compare': compare,
+     'vllm-earlystream': lambda: eval_vllm('earlystream', 'vllm-earlystream')}[sys.argv[1]]()

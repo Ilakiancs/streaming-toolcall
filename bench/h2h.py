@@ -118,13 +118,20 @@ def run_vllm(fmt, tok_ids, deltas, gp, tok):
     return times, half, [calls[k] for k in sorted(calls)], done
 
 
-def run_vllm_serving(fmt, tok_ids, deltas, gp, tok):
+ES_FORMAT = {'qwen3-hermes': 'hermes', 'qwen3-xml': 'qwen3_xml', 'deepseek-v31': 'deepseek_v31', 'deepseek-v3': 'deepseek_v3'}
+
+
+def run_vllm_serving(fmt, tok_ids, deltas, gp, tok, parser_name=None):
     """The path OpenAIServingChat takes: ParserManager parser class, ChatStreamProcessor -> Parser.parse_delta
     (StreamState.advance builds previous_text + delta and previous_ids + delta_ids on every call). Built as
     CanIToolCall's adapter does (_setup/_request_and_parser), with no reasoning parser."""
     from vllm.parser.parser_manager import ParserManager
     from vllm.entrypoints.openai.chat_completion.protocol import ChatCompletionRequest
-    cls = ParserManager.get_parser(tool_parser_name=FORMATS[fmt][2], reasoning_parser_name=None,
+    if parser_name == 'earlystream':
+        from vllm.tool_parsers.abstract_tool_parser import ToolParserManager
+        os.environ['EARLYSTREAM_FORMAT'] = ES_FORMAT[fmt]
+        ToolParserManager.import_tool_parser(str(ROOT / 'earlystream' / 'vllm_plugin.py'))
+    cls = ParserManager.get_parser(tool_parser_name=parser_name or FORMATS[fmt][2], reasoning_parser_name=None,
                                    enable_auto_tools=True, model_name=FORMATS[fmt][0], is_harmony=False, tokenizer=tok)
     req = ChatCompletionRequest(model=FORMATS[fmt][0], messages=[{'role': 'user', 'content': 'write it'}],
                                 stream=True, tools=[TOOL], tool_choice='auto')
@@ -209,6 +216,7 @@ def main():
             elif engine == 'vllm' and fmt == 'qwen3-xml': continue   # engine-based parser: serving path only
             elif engine == 'vllm': r = run_vllm(fmt, ids, deltas, gp, tok)
             elif engine == 'vllm-serving': r = run_vllm_serving(fmt, ids, deltas, gp, tok)
+            elif engine == 'vllm-earlystream': r = run_vllm_serving(fmt, ids, deltas, gp, tok, 'earlystream')
             else: r = run_sglang(fmt, ids, deltas, gp)
             row = summarize(engine, fmt, kb, r[0], r[1], r[2], truth, len(ids), r[3])
             rows.append(row)
