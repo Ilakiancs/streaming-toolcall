@@ -12,7 +12,17 @@
 4. **Final agreement.** At finish, S(x) = M(x), so streamed equals non-streamed.
 5. **Earliest.** S(p) = ⊓{M(x) : x ∈ C(p)}, the field-wise longest common prefix. This is the unique maximal function satisfying 2 and 3. It removes M2, and it turns M3 and M5 into stated policy choices with a measurable delay instead of bugs.
 
-**Lineage.** These are earliest-output constructions: Mohri's longest-common-prefix output for sequential transducers, and earliest query answering for streaming XML (Gauwin, Niehren, Roos 2009, deterministic nested word automata). To be read and cited properly before writing. The new parts are the setting (LLM tool-call formats with special-token markers, embedded JSON and policy-defined completions), the policy parameter, and a linear-time incremental implementation that engines can use.
+**Lineage.** These are earliest-output constructions.
+- Mohri's longest-common-prefix output for sequential transducers. Not yet read; cite only after reading.
+- Earliest query answering for streaming XML. Gauwin, Niehren and **Tison**, *Earliest query answering for deterministic nested word automata*, FCT 2009, LNCS 5699, pp. 121–132; also their LATA 2009 paper on bounded delay. Confirmed by search on 20 Dec 2026 (the first draft said "Roos": wrong). A 2024 Lille thesis reports the general dNWA algorithm was impractical for XPath because the automata grew large. Our formats are much smaller.
+- To read before writing: the FCT paper and the thesis chapter.
+
+**Closest work: CallDiff** (Xu, arXiv 2612.17987, v1, 11 Dec 2026; read in full on 20 Dec).
+- It defines a "Total Fail-Closed Recognizer" with Stream Invariance: stream(R, chunks) = R(r) for every chunking.
+- It measured 1,023 of 1,356 SGLang 0.5.23 token-boundary variants diverging, and framed dropped calls as an authorization bypass.
+- Its fix streams prose until the first `<tool_call>` opener, then buffers everything and recognizes it at end of stream. That covers Hermes only, as an offline prototype.
+- No latency numbers, no truncation policy, no early argument streaming, no generated parser, no code.
+- Positioning: CallDiff's end-of-stream buffer is the trivially invariant, maximally delayed end of the trade-off. We give the earliest emission that keeps invariance and soundness, for any spec and policy, in linear time, and we measure the delay against CallDiff-style buffering. Soundness (never emitting a call that is not in every allowed completion) also covers its authorization concern under P_strict. The new parts are the setting (LLM tool-call formats with special-token markers, embedded JSON and policy-defined completions), the policy parameter, and a linear-time incremental implementation that engines can use.
 
 ## Policy is a parameter, and it decides the delay
 - **P_strict** ("an incomplete call is not a call"). p is in C(p) at every point, so nothing inside an unclosed call is emitted: arguments are released at the call's close marker. This matches what CanIToolCall expects, at the price of no argument streaming.
