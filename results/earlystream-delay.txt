@@ -1,0 +1,8 @@
+strict calls=71  name seen at: median 0.94  first arg byte: median 0.94  complete: median 0.94  calls complete before end of stream: 38/71
+        deepseek-v3    n= 16 name 0.90  arg 0.90  complete 0.90
+        deepseek-v31   n= 11 name 0.88  arg 0.88  complete 0.88
+        qwen3-hermes   n= 44 name 1.00  arg 1.00  complete 1.00
+eager  calls=72  name seen at: median 0.46  first arg byte: median 0.54  complete: median 0.94  calls complete before end of stream: 38/72
+        deepseek-v3    n= 16 name 0.39  arg 0.44  complete 0.90
+        deepseek-v31   n= 11 name 0.49  arg 0.50  complete 0.88
+        qwen3-hermes   n= 45 name 0.50  arg 0.63  complete 1.00
