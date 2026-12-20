@@ -40,8 +40,9 @@ Per-chunk cost is flat in output length: p50 1.3–1.8 µs and last-10% mean 1.5
 KB. Total time is linear (Hermes strict 28 ms at 64 KB, 111 ms at 256 KB). The one expensive chunk is the call
 close, which validates the body once (O(n), 0.3 ms at 64 KB). For comparison, the step-1 bench measured
 llama.cpp's re-parse (C++) at 1.06 s total for 64 KB Hermes. Upstream reports for Python parsers: SGLang
-#59766 ~9.4 s at 16 KB. Different code, inputs and machines, so these are orders of magnitude only; a head-to-head
-on the same machine and inputs is the next measurement.
+#59766 ~9.4 s at 16 KB. Different code, inputs and machines, so these are orders of magnitude only. The same-machine head-to-head
+is in `results/h2h.md`. At 64 KB, one call, per-token deltas: earlystream 0.04 s, vLLM 1.7–8.0 s, SGLang 17–258 s,
+all correct.
 
 ## Emission delay (`eval/delay.py`; fraction of output consumed when the client first sees it)
 
@@ -65,4 +66,4 @@ by the time half the output is produced; strict and end-of-stream buffering have
 * `eager` streams arguments as raw JSON text (as OpenAI deltas do); it does not validate partial JSON beyond
   lexical state.
 * Not yet: other families (XML-style Qwen3-Coder, GLM, Kimi, Mistral, DSML), an earliest-emission optimality
-  argument per spec, in-engine integration, a head-to-head with vLLM/SGLang parsers.
+  argument per spec, in-engine integration, a concurrent-stream server measurement.
