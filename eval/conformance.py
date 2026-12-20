@@ -7,7 +7,7 @@ import collections, glob, json, random, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from earlystream.core import Stream, parse
-from earlystream.formats import spec_for
+from earlystream.formats import spec_for, make_stream, parse_any
 
 FIX = Path(__file__).resolve().parent.parent / 'vendor/canitoolcall/fixtures'
 
@@ -65,7 +65,7 @@ def run(policy='strict', verbose=False):
             continue
         if fx.get('assumes'):
             tally['skipped (assumes)'] += 1; continue
-        ref = parse(spec, fx['raw_output'], fx.get('generation_prompt'), policy)
+        ref = parse_any(spec, fx['raw_output'], fx.get('generation_prompt'), policy, fx.get('tools'))
         if any(not c.complete for c in ref.calls):
             tally['eager: call committed early, then flagged incomplete'] += 1
         # a client honours complete=False by discarding the call; score what it ends up with
@@ -74,7 +74,7 @@ def run(policy='strict', verbose=False):
         tally[f'nonstream {v}'] += 1
         diverge = mono = 0
         for label, chunks in chunkings(fx['raw_output']):
-            s = Stream(spec, fx.get('generation_prompt'), policy)
+            s = make_stream(spec, fx.get('generation_prompt'), policy, fx.get('tools'))
             prev = s.msg
             for ch in chunks:
                 s.feed(ch)

@@ -67,3 +67,14 @@ by the time half the output is produced; strict and end-of-stream buffering have
   lexical state.
 * Not yet: other families (XML-style Qwen3-Coder, GLM, Kimi, Mistral, DSML), an earliest-emission optimality
   argument per spec, in-engine integration, a concurrent-stream server measurement.
+
+## Update (2026-12-21): Qwen3 XML, serving path, held-out caveat
+
+* Qwen3 XML added (`earlystream/xml.py`): raw values, lookahead terminators, schema coercion, and string|null
+  held only while the value is a prefix of null/None. 58/58 fixtures; fuzz (`eval/fuzz_xml.py`, 3,000 cases, P1–P5)
+  0 failures; 5 mutants (`eval/mutants_xml.py`) all caught.
+* All fixtures: 170/170 both policies, 34,839 prefixes sound. vLLM 0.34.0 116/170, SGLang 1.0.0 125/170 on the
+  same fixtures (`results/engines-on-covered-fixtures.txt`).
+* Head-to-head: vLLM's newer ParserEngine (qwen3_coder) is already linear, 1.8× slower than earlystream. The large
+  speedups are against vLLM's older Hermes/DeepSeek parsers and SGLang's JSON detectors. See `results/h2h.md`.
+* Rules were designed with the fixtures visible; the held-out evaluation (engine test suites) is next.

@@ -22,6 +22,7 @@ FORMATS = {
     # name: (tokenizer repo, revision, vllm parser, sglang parser, earlystream spec, generation prompt)
     'qwen3-hermes': ('Qwen/Qwen3-0.6B', 'c1899de289a04d12100db370d81485cdf75e47ca', 'hermes', 'qwen', 'HERMES', ''),
     'deepseek-v31': ('deepseek-ai/DeepSeek-V3.1', 'c0781d039fb7a1ba2abc4add0bdc293e92d2b8db', 'deepseek_v31', 'deepseekv31', 'DEEPSEEK_V31', '<｜Assistant｜></think>'),
+    'qwen3-xml': ('Qwen/Qwen3-Coder-30B-A3B-Instruct', 'b2cff646eb4bb1d68355c01b18ae02e7cf42d120', 'qwen3_coder', 'qwen3_coder', 'QWEN3_XML', '<|im_start|>assistant\n'),
     'deepseek-v3': ('deepseek-ai/DeepSeek-V3-0324', 'e9b33add76883f293d6bf61f6bd89b497e80e335', 'deepseek_v3', 'deepseekv3', 'DEEPSEEK_V3', '<｜Assistant｜>'),
 }
 TOOL = {'type': 'function', 'function': {'name': 'write_file', 'description': 'Write a file',
@@ -37,6 +38,9 @@ def make_input(fmt, kb):
     pre = 'I will write the file now.'
     if fmt == 'qwen3-hermes':
         text = pre + '\n<tool_call>\n{"name": "write_file", "arguments": ' + aj + '}\n</tool_call>'
+    elif fmt == 'qwen3-xml':
+        text = pre + '\n<tool_call>\n<function=write_file>\n<parameter=path>\nsrc/out.py\n</parameter>\n<parameter=content>\n' \
+            + body + '\n</parameter>\n</function>\n</tool_call>'
     elif fmt == 'deepseek-v31':
         text = pre + DS['cb'] + DS['b'] + 'write_file' + DS['s'] + aj + DS['e'] + DS['ce']
     else:
@@ -77,8 +81,7 @@ def summarize(name, fmt, kb, times, sent_half, final, truth, n_tokens, done):
 def run_earlystream(fmt, tok_ids, deltas, gp):
     sys.path.insert(0, str(ROOT))
     from earlystream import formats
-    from earlystream.core import Stream
-    s = Stream(getattr(formats, FORMATS[fmt][4]), gp, 'eager')
+    s = formats.make_stream(getattr(formats, FORMATS[fmt][4]), gp, 'eager', [TOOL])
     times, sent, half = [], 0, None
     for i, d in enumerate(deltas):
         t = time.perf_counter(); r = s.feed(d); times.append(time.perf_counter() - t)
@@ -179,6 +182,7 @@ def prepare():
     """Tokenize once (vLLM venv) so every engine replays identical ids and deltas."""
     INPUTS.mkdir(parents=True, exist_ok=True)
     for fmt, (repo, rev, *_r) in FORMATS.items():
+        if os.environ.get('H2H_FORMATS') and fmt not in os.environ['H2H_FORMATS'].split(','): continue
         tok = load_tok(repo, rev)
         for kb in SIZES:
             text, truth = make_input(fmt, kb)
@@ -191,15 +195,18 @@ def main():
     engine = sys.argv[1]
     if engine == 'prepare':
         return prepare()
-    out = ROOT / 'results' / f'h2h-{engine}.jsonl'
+    out = ROOT / 'results' / f'h2h-{engine}{os.environ.get("H2H_SUFFIX", "")}.jsonl'
     rows = []
+    only = os.environ.get('H2H_FORMATS')
     for fmt, (repo, rev, *_rest, gp) in FORMATS.items():
+        if only and fmt not in only.split(','): continue
         tok = load_tok(repo, rev) if engine.startswith('vllm') else None
         for kb in SIZES:
             d = json.loads((INPUTS / f'{fmt}-{kb}.json').read_text())
             ids, deltas, truth = d['ids'], d['deltas'], d['truth']
             assert ''.join(deltas) == make_input(fmt, kb)[0]
             if engine == 'earlystream': r = run_earlystream(fmt, ids, deltas, gp)
+            elif engine == 'vllm' and fmt == 'qwen3-xml': continue   # engine-based parser: serving path only
             elif engine == 'vllm': r = run_vllm(fmt, ids, deltas, gp, tok)
             elif engine == 'vllm-serving': r = run_vllm_serving(fmt, ids, deltas, gp, tok)
             else: r = run_sglang(fmt, ids, deltas, gp)

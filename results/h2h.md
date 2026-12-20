@@ -91,3 +91,42 @@ Streams per API-server process that parsing alone saturates, late in a 64 KB cal
 At 50 tokens/s, one SGLang Hermes stream that is 64 KB into a call needs more than the whole loop (S < 1), so
 it alone would slow its own token delivery and every other stream on that process. vLLM's figure can be
 multiplied by `--api-server-count`. Checking this in a running server under load is still to do.
+
+## Qwen3 XML (Qwen3-Coder tokenizer @b2cff64; vLLM `qwen3_coder` via the serving path, SGLang `qwen3_coder`)
+
+Same input shape: a `write_file` call with a raw N KB `content` value. All 12 runs correct.
+
+| KB | earlystream total / late µs | vLLM total / late µs | SGLang total / late µs | arg chars sent at 50%: es / vLLM / SGLang |
+|---|---|---|---|---|
+| 1 | 0.002 s / 4.1 | 0.003 s / 9.8 | 0.001 s / 3.1 | 592 / 592 / 21 |
+| 4 | 0.006 s / 3.8 | 0.010 s / 10.8 | 0.006 s / 5.4 | 2383 / 2383 / 21 |
+| 16 | 0.024 s / 3.9 | 0.042 s / 10.9 | 0.055 s / 15.5 | 9528 / 9528 / 21 |
+| 64 | 0.095 s / 3.9 | 0.168 s / 10.9 | 0.694 s / 52.2 | 38104 / 38104 / 21 |
+
+**This changes the speed story.** vLLM's `qwen3_coder` runs on its newer `ParserEngine` (`vllm/parser/engine/`), which
+skips re-conversion while a delta only extends an open value (`extend_open_value`). It is effectively linear: late
+tokens cost 10.9 µs at 4 KB and at 64 KB. It is 1.8× slower than earlystream, with one 10.6 ms spike at 64 KB.
+SGLang's detector grows mildly (52 µs late at 64 KB) and streams no part of a value until the value closes (21 characters
+sent at the halfway point, all of it the `path` value). The quadratic cost above is therefore specific to vLLM's
+older per-format parsers (Hermes, DeepSeek V3/V3.1) and to SGLang's JSON detectors. vLLM is moving formats onto the
+engine (`*_engine_tool_parser.py`). earlystream's XML path costs ~3 µs per token, against ~1 µs for the JSON formats,
+because each character is checked against 10 terminator strings.
+
+## Correctness on the same fixtures (CanIToolCall snapshot 2026-12-17, `analysis/family_pass.py`)
+
+A fixture passes when every check passes: non-streamed, every streamed strategy, stream = non-stream, split invariance.
+
+```
+engine                deepseek-v3   deepseek-v31     llama-json   qwen3-hermes      qwen3-xml      total
+llamacpp-a25c9865       4/20           2/12          14/26          43/54          48/58       111/170
+mlx_lm-0.32.2           0/20           0/12           0/26          52/54          48/58       100/170
+ollama-7af39318         0/20          12/12           0/26          52/54          48/58       112/170
+sglang-1.0.0           17/20           8/12          17/26          37/54          46/58       125/170
+transformers-5.27.1      0/20           0/12           0/26           0/54          20/58        20/170
+vllm-0.34.0             3/20           1/12          19/26          44/54          49/58       116/170
+```
+
+earlystream: 170/170 under both policies (`eval/conformance.py`). Zeros above are families that engine does not support.
+**Caveat: earlystream's rules (for example the XML lookahead) were designed while the fixtures were visible, so
+170/170 is partly fit to the test set.** The ground-truth fuzz uses an independent oracle, but that oracle encodes
+the same spec. A held-out check against the engines' own parser test suites is still to do.

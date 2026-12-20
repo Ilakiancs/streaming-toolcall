@@ -1,5 +1,6 @@
 """Format specs. Marker strings are copied from CanIToolCall's family notes and fixtures."""
-from .core import Spec
+from .core import Spec, Stream
+from .xml import XmlSpec, XmlStream
 
 DS_SECTION = ('<｜tool▁calls▁begin｜>', '<｜tool▁calls▁end｜>')
 DS_CALL = ('<｜tool▁call▁begin｜>', '<｜tool▁call▁end｜>')
@@ -13,6 +14,7 @@ DEEPSEEK_V31 = Spec('deepseek-v31', call_open=DS_CALL[0], call_close=DS_CALL[1],
 DEEPSEEK_V3 = Spec('deepseek-v3', call_open=DS_CALL[0], call_close=DS_CALL[1],
                    section_open=DS_SECTION[0], section_close=DS_SECTION[1],
                    think_open='<think>', think_close='</think>', body='type_sep', name_sep=DS_SEP)
+QWEN3_XML = XmlSpec()
 LLAMA_JSON = Spec('llama-json', whole_json=True, whole_prefix='<|python_tag|>', keep_ws_before_call=True)
 
 
@@ -20,6 +22,8 @@ def spec_for(fixture: dict) -> Spec | None:
     fam, tags = fixture['family'], set(fixture['tags'])
     if fam == 'qwen3-hermes':
         return HERMES
+    if fam == 'qwen3-xml':
+        return QWEN3_XML
     if fam == 'deepseek' and 'x-deepseek-v31' in tags:
         return DEEPSEEK_V31
     if fam == 'deepseek' and 'x-deepseek-v3' in tags:
@@ -27,3 +31,16 @@ def spec_for(fixture: dict) -> Spec | None:
     if fam == 'llama' and 'x-llama-json' in tags:
         return LLAMA_JSON
     return None
+
+
+def make_stream(spec, generation_prompt=None, policy='strict', tools=None):
+    if isinstance(spec, XmlSpec):
+        return XmlStream(spec, generation_prompt, policy, tools)
+    return Stream(spec, generation_prompt, policy)
+
+
+def parse_any(spec, text, generation_prompt=None, policy='strict', tools=None):
+    s = make_stream(spec, generation_prompt, policy, tools)
+    s.feed(text)
+    s.finish()
+    return s.msg

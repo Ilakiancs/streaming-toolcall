@@ -5,7 +5,7 @@ import glob, json, statistics, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from earlystream.core import Stream
-from earlystream.formats import spec_for
+from earlystream.formats import spec_for, make_stream, parse_any
 
 fx = [json.loads(l) for f in sorted(glob.glob('vendor/canitoolcall/fixtures/*/*.jsonl')) for l in open(f) if l.strip()]
 rows = {'strict': [], 'eager': []}
@@ -14,7 +14,7 @@ for f in fx:
     if not spec or f.get('assumes') or not (f.get('expected') or {}).get('tool_calls'): continue
     x = f['raw_output']
     for pol in rows:
-        s, first_name, first_arg, done = Stream(spec, f.get('generation_prompt'), pol), {}, {}, {}
+        s, first_name, first_arg, done = make_stream(spec, f.get('generation_prompt'), pol, f.get('tools')), {}, {}, {}
         for i, ch in enumerate(x):
             d = s.feed(ch)
             for idx, name, a in d.calls:

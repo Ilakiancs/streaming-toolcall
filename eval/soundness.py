@@ -5,7 +5,7 @@ import glob, json, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from earlystream.core import Stream, parse
-from earlystream.formats import spec_for
+from earlystream.formats import spec_for, make_stream, parse_any
 
 
 def below(a, b):
@@ -23,8 +23,8 @@ for fx in fixtures:
     if spec is None or fx.get('assumes'):
         continue
     x, gp = fx['raw_output'], fx.get('generation_prompt')
-    full = parse(spec, x, gp, POLICY)
-    s = Stream(spec, gp, POLICY)
+    full = parse_any(spec, x, gp, POLICY, fx.get('tools'))
+    s = make_stream(spec, gp, POLICY, fx.get('tools'))
     for i, ch in enumerate(x):
         s.feed(ch)
         cur = s.msg
@@ -32,6 +32,6 @@ for fx in fixtures:
         n_prefix += 1
         if not below(cur, full):
             bad_full += 1; print('not below full parse:', fx['id'], i)
-        if not below(cur, parse(spec, p, gp, POLICY)):
+        if not below(cur, parse_any(spec, p, gp, POLICY, fx.get('tools'))):
             bad_trunc += 1; print('not below truncated parse:', fx['id'], i)
 print(f'{POLICY}: prefixes checked {n_prefix}; violations vs full parse {bad_full}; vs truncation {bad_trunc}')
