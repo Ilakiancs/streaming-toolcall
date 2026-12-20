@@ -57,3 +57,37 @@
 - **Where the parser runs is not measured.** I have not yet checked how parser time adds up across concurrent streams in each server: process layout, event loop, and number of API server processes. The total-time column is per stream.
 - **Language.** All three run under CPython. earlystream has no C extension, and its per-character loop is the bottleneck if it were ever made faster.
 - **Per-token deltas only.** Chunk-invariance correctness across engines is measured separately (CanIToolCall snapshot, step 1); this file is about cost.
+
+## vLLM through its serving path (`vllm-serving`)
+
+`OpenAIServingChat` calls `ChatStreamProcessor.step` → `Parser.parse_delta`. `StreamState.advance` builds
+`previous_text + delta_text` and `previous_token_ids + delta_token_ids` as new objects on every delta, so the path
+a server actually runs costs more than the bare tool parser timed above (all 12 runs correct):
+
+| format | 1 KB | 4 KB | 16 KB | 64 KB | late-token µs at 64 KB |
+|---|---|---|---|---|---|
+| qwen3-hermes | 0.006 s | 0.030 s | 0.238 s | 2.686 s | 162 |
+| deepseek-v31 | 0.006 s | 0.050 s | 0.635 s | 9.352 s | 548 |
+| deepseek-v3 | 0.006 s | 0.046 s | 0.579 s | 8.779 s | 509 |
+
+## Event-loop budget (a model from the measured costs, not a server measurement)
+
+Both servers parse synchronously inside the async stream generator, with no executor:
+`chat_completion_stream_generator` → `processor.step` (vLLM `serving.py:723`), and `_generate_chat_stream` →
+`parse_stream_segments` (SGLang `serving_chat.py:3758`). So every stream on one API-server process shares that
+process's single event-loop thread. If each stream decodes r tokens/s and a late token costs c to parse, the
+loop spends S·r·c seconds per second on parsing, and parsing alone saturates it at S = 1/(r·c) streams. This
+ignores detokenization, SSE encoding and everything else the loop does, so it is an upper bound.
+
+Streams per API-server process that parsing alone saturates, late in a 64 KB call, at r = 50 tokens/s
+(an illustrative decode rate):
+
+| format | earlystream | vLLM (serving path) | SGLang |
+|---|---|---|---|
+| qwen3-hermes | 14,056 | 123 | 0.95 |
+| deepseek-v31 | 14,041 | 36 | 11 |
+| deepseek-v3 | 14,386 | 39 | 20 |
+
+At 50 tokens/s, one SGLang Hermes stream that is 64 KB into a call needs more than the whole loop (S < 1), so
+it alone would slow its own token delivery and every other stream on that process. vLLM's figure can be
+multiplied by `--api-server-count`. Checking this in a running server under load is still to do.

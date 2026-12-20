@@ -115,6 +115,35 @@ def run_vllm(fmt, tok_ids, deltas, gp, tok):
     return times, half, [calls[k] for k in sorted(calls)], done
 
 
+def run_vllm_serving(fmt, tok_ids, deltas, gp, tok):
+    """The path OpenAIServingChat takes: ParserManager parser class, ChatStreamProcessor -> Parser.parse_delta
+    (StreamState.advance builds previous_text + delta and previous_ids + delta_ids on every call). Built as
+    CanIToolCall's adapter does (_setup/_request_and_parser), with no reasoning parser."""
+    from vllm.parser.parser_manager import ParserManager
+    from vllm.entrypoints.openai.chat_completion.protocol import ChatCompletionRequest
+    cls = ParserManager.get_parser(tool_parser_name=FORMATS[fmt][2], reasoning_parser_name=None,
+                                   enable_auto_tools=True, model_name=FORMATS[fmt][0], is_harmony=False, tokenizer=tok)
+    req = ChatCompletionRequest(model=FORMATS[fmt][0], messages=[{'role': 'user', 'content': 'write it'}],
+                                stream=True, tools=[TOOL], tool_choice='auto')
+    ctk = dict(req.build_chat_params(None, 'auto').chat_template_kwargs)
+    req = cls(tok, req.tools, model_config=None, chat_template_kwargs=ctk).adjust_request(request=req)
+    p = cls(tok, req.tools, chat_template_kwargs=ctk, model_config=None)
+    calls, times, sent, half, done = {}, [], 0, None, True
+    for i, (tid, d) in enumerate(zip(tok_ids, deltas)):
+        t = time.perf_counter()
+        m = p.parse_delta(d, [tid], req, prompt_token_ids=[], finished=i == len(deltas) - 1)
+        times.append(time.perf_counter() - t)
+        for tc in (m.tool_calls if m and m.tool_calls else []):
+            c = calls.setdefault(tc.index, {'name': '', 'arguments': ''})
+            f = tc.function
+            if f is not None:
+                if getattr(f, 'name', None): c['name'] += f.name
+                if getattr(f, 'arguments', None): c['arguments'] += f.arguments; sent += len(f.arguments)
+        if i == len(deltas) // 2: half = sent
+        if sum(times) > BUDGET: done = False; break
+    return times, half, [calls[k] for k in sorted(calls)], done
+
+
 def run_sglang(fmt, tok_ids, deltas, gp):
     from sglang.srt.entrypoints.openai.protocol import Tool
     from sglang.srt.function_call.function_call_parser import FunctionCallParser
@@ -165,13 +194,14 @@ def main():
     out = ROOT / 'results' / f'h2h-{engine}.jsonl'
     rows = []
     for fmt, (repo, rev, *_rest, gp) in FORMATS.items():
-        tok = load_tok(repo, rev) if engine == 'vllm' else None
+        tok = load_tok(repo, rev) if engine.startswith('vllm') else None
         for kb in SIZES:
             d = json.loads((INPUTS / f'{fmt}-{kb}.json').read_text())
             ids, deltas, truth = d['ids'], d['deltas'], d['truth']
             assert ''.join(deltas) == make_input(fmt, kb)[0]
             if engine == 'earlystream': r = run_earlystream(fmt, ids, deltas, gp)
             elif engine == 'vllm': r = run_vllm(fmt, ids, deltas, gp, tok)
+            elif engine == 'vllm-serving': r = run_vllm_serving(fmt, ids, deltas, gp, tok)
             else: r = run_sglang(fmt, ids, deltas, gp)
             row = summarize(engine, fmt, kb, r[0], r[1], r[2], truth, len(ids), r[3])
             rows.append(row)
