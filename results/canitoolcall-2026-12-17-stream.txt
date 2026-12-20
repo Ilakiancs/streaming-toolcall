@@ -1,0 +1,8 @@
+engine                   supported nonstream wrong stream != nonstream split variant stream-only
+llamacpp-a25c9865              529              99                  47             0           2
+mlx_lm-0.32.2                  297              27                   0             0           0
+ollama-7af39318                306              26                  10             0           3
+sglang-1.0.0                   556              93                 129            29          53
+transformers-5.27.1             75              11                   3             0           0
+vllm-0.34.0                    586              56                  90            35          59
+checks: {'expected_match': 18720, 'stream_equals_nonstream': 18792, 'no_leakage': 21141, 'expected_error': 2421, 'parallel_order': 2205, 'arguments_json': 15677, 'arguments_schema': 15677, 'split_invariance': 1142}

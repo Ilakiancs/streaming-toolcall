@@ -1,0 +1,9 @@
+template                              bytes   chunks   total ms   last-1% us per-chunk-0 us args ok
+Qwen-Qwen2.5-7B-Instruct.jinja         1024      305        1.1          6.5          6.4 yes
+Qwen-Qwen2.5-7B-Instruct.jinja         4096     1150        6.7         11.8          2.2 yes
+Qwen-Qwen2.5-7B-Instruct.jinja        16384     4522       75.0         32.7          1.8 yes
+Qwen-Qwen2.5-7B-Instruct.jinja        65536    17994     1049.3        116.7          1.9 yes
+Qwen3-Coder.jinja                      1024      288        1.9         11.9          5.9 yes
+Qwen3-Coder.jinja                      4096     1056       19.5         34.8          1.5 yes
+Qwen3-Coder.jinja                     16384     4128      262.7        125.0          1.8 yes
+Qwen3-Coder.jinja                     65536    16416     4037.1        489.8          2.2 yes
