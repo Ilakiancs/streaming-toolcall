@@ -1,0 +1,59 @@
+engine: vllm
+input set        format         inputs   runs  changed inputs chg contra@1  contra errors
+fixtures         deepseek-v3        20    100       17          8        0       0      0
+fixtures         deepseek-v31       12     60       27          7        0       0      0
+fixtures         dsml               57    285        0          0        0       0      0
+fixtures         glm                54    270        0          0        0       0      0
+fixtures         qwen3-hermes       54    270        1          1        0       0      0
+fixtures         qwen3-xml          58    290        0          0        0       0      0
+heldout-dsml     dsml              352   1760        0          0        0       0      0
+heldout-glm      glm               352   1760        0          0        0       0      0
+heldout-qwen     qwen3-hermes      352   1760       57         14        0       0      0
+heldout-qwen     qwen3-xml         347   1735        0          0        0       0      0
+total                             1658   8290      102         30        0       0      0
+
+inputs whose result changed: 30, of which with a call the model never finished: 15
+   fixtures deepseek/v3-empty-arguments False
+   fixtures deepseek/v3-marker-in-arguments False
+   fixtures deepseek/v3-nested-json False
+   fixtures deepseek/v3-parallel-two-calls False
+   fixtures deepseek/v3-text-before-call False
+   fixtures deepseek/v31-empty-arguments False
+   fixtures deepseek/v31-marker-in-arguments False
+   fixtures deepseek/v31-multi-turn-after-tool-result False
+   fixtures deepseek/v31-nested-json False
+   fixtures deepseek/v31-parallel-two-calls False
+   fixtures deepseek/v31-text-before-call False
+   fixtures deepseek/vllm-v3-malformed-missing-brace True
+   fixtures deepseek/vllm-v3-parallel-no-newline False
+   fixtures deepseek/vllm-v3-various-data-types False
+   fixtures deepseek/vllm-v31-text-before-call False
+   fixtures qwen3-hermes/vllm-two-calls-no-separator-cut-after-second-open False
+   heldout-qwen qwen3-0.6b/p02-think-1 True
+   heldout-qwen qwen3-0.6b/p02-think-2 True
+   heldout-qwen qwen3-0.6b/p04-nothink-1 True
+   heldout-qwen qwen3-0.6b/p04-nothink-3 True
+   heldout-qwen qwen3-0.6b/p04-nothink-6 True
+   heldout-qwen qwen3-0.6b/p04-think-3 True
+   heldout-qwen qwen3-0.6b/p08-nothink-0 True
+   heldout-qwen qwen3-0.6b/p08-nothink-1 True
+   heldout-qwen qwen3-0.6b/p08-nothink-2 True
+   heldout-qwen qwen3-0.6b/p08-nothink-4 True
+   heldout-qwen qwen3-0.6b/p08-nothink-5 True
+   heldout-qwen qwen3-0.6b/p08-nothink-6 True
+   heldout-qwen qwen3-0.6b/p16-think-0 True
+   heldout-qwen qwen3-0.6b/p18-think-7 True
+
+examples of changed results (input set, id, chunking, one-token result, chunked result):
+["fixtures", "deepseek/vllm-v3-parallel-no-newline", "random2", [["get_weather", "{\"city\": \"Tokyo\", \"unit\": \"celsius\"}"], ["search_hotels", "{\"location\": \"Tokyo\", \"check_in\": \"2025-01-15\"}"]], [["get_weather", "{\"city\": \"Tokyo\", \"unit\": \"celsius"], ["search_hotels", "{\"location\": \"Tokyo\", \"check_in\": \"2025-01-15\"}"]]]
+["fixtures", "deepseek/vllm-v3-various-data-types", "random1", [["test_function", "{\"string_field\": \"hello\", \"int_field\": 42, \"float_field\": 3.14, \"bool_field\": true, \"null_field\": null, \"array_field\": [\"a\", \"b\", \"c\"], \"object_field\": {\"nested\": \"value\"}, \"empty_array\": [], \"empty_object\": {}}"]], [["test_function", "{\"string_field\": \"hello\", \"int_field\": 42, \"float_field\": 3.14, \"bool_field\": true, \"null_field\": null, \"array_field\": [\"a\", \"b\", \"c\"], \"object_field\": {\"nested\": \"value\"}, \"empty_array\": [], \""]]]
+["fixtures", "deepseek/vllm-v31-text-before-call", "k=2", [["foo", "{\"x\":1}"]], [["foo", "{\"x\":1"]]]
+["fixtures", "deepseek/vllm-v31-text-before-call", "k=4", [["foo", "{\"x\":1}"]], [["foo", ""]]]
+["fixtures", "deepseek/vllm-v31-text-before-call", "k=8", [["foo", "{\"x\":1}"]], [["foo", ""]]]
+["fixtures", "deepseek/vllm-v31-text-before-call", "random1", [["foo", "{\"x\":1}"]], [["foo", "{\"x"]]]
+["fixtures", "deepseek/vllm-v31-text-before-call", "random2", [["foo", "{\"x\":1}"]], [["foo", ""]]]
+["fixtures", "deepseek/vllm-v3-malformed-missing-brace", "k=4", [["get_weather", "{\"city\": \"Tokyo\""]], [["get_weather", "{\"city\": \"Tokyo"]]]
+["fixtures", "deepseek/vllm-v3-malformed-missing-brace", "k=8", [["get_weather", "{\"city\": \"Tokyo\""]], [["get_weather", "{\"city\": \"Tokyo"]]]
+["fixtures", "deepseek/vllm-v3-malformed-missing-brace", "random2", [["get_weather", "{\"city\": \"Tokyo\""]], [["get_weather", "{\"city\":"]]]
+["fixtures", "deepseek/v3-parallel-two-calls", "k=4", [["get_weather", "{\"city\": \"Zürich\", \"unit\": \"c\"}"], ["search", "{\"query\": \"café \\\"best\\\"\", \"filters\": {\"tags\": [\"a\", \"b\"], \"max\": 3}}"]], [["get_weather", "{\"city\": \"Zürich\", \"unit\": \"c\"}"], ["search", "{\"query\": \"café \\\"best\\\"\", \"filters\": {\"tags\": [\"a\", \"b\"], \"max\": "]]]
+["fixtures", "deepseek/v3-parallel-two-calls", "k=8", [["get_weather", "{\"city\": \"Zürich\", \"unit\": \"c\"}"], ["search", "{\"query\": \"café \\\"best\\\"\", \"filters\": {\"tags\": [\"a\", \"b\"], \"max\": 3}}"]], [["get_weather", "{\"city\": \"Zürich\", \"unit\": \"c"], ["search", "{\"query\": \"café \\\"best\\\"\", \"filters\": {\"tags\": [\"a\", \"b\"], \"max\": "]]]
