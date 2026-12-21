@@ -233,3 +233,25 @@ DSML 0.080 s).
   (` tail`); GLM: d = 24 (`</arg_value></tool_call>`). In both, outputs are at distance ≥ 2n. Used in draft §3.3.
 - Mohri's survey text was extracted with a stdlib-only script (no PDF tools installed); the extraction drops some
   glyphs, so the issue number is not cited.
+
+## Delay instead of lag, Proposition 2, five unbounded features (2026-12-21)
+
+- **Lag hid cases.** Lag is measured behind the truncated parse, so it is blind wherever truncation drops what is
+  held. In eager mode an open typed value is dropped at truncation, so lag stayed at 10 while the value waited for
+  its close. Strict calls are the same. This is §2.3's trap, in the metric.
+- **New metric.** `eval/delay_scaling.py` measures per-character delay (release − read) on synthetic inputs with a
+  payload, and certifies each input earliest. Results are in `results/delay-scaling.txt`.
+- **Proposition 2 (draft §3.2).** Bounded lookahead for region ends (H1) plus per-character rendering (H2) give
+  delay ≤ L in eager mode.
+- **Five features break it, each with a witness checked against the parser:**
+  - strict policy: a call exists only at its close;
+  - content whitespace trimming: `hi`+spaces then `there`, against a call or end of stream;
+  - typed values with a string fallback: 1ⁿ then close gives a number, 1ⁿ then `x` gives a string;
+  - recovery rule 1;
+  - Llama end-of-stream decisions.
+- **Gauwin–Niehren–Tison slides read** (LATA 2009, from labri.fr). Delay is the number of tags between a candidate
+  becoming complete and the first point where it can be selected. Bounded delay is decidable in polynomial time for
+  deterministic automata, via ambiguity (words) and valuedness (trees). The paper itself is still unread: HAL blocks
+  automated access.
+- **EQA full text read** (arXiv 2606.07408v1): it shows an Ω(n) memory lower bound for some queries, and has no
+  dichotomy result. The HTML has no reference list.

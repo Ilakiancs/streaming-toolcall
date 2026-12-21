@@ -1,0 +1,39 @@
+input family                                   class          policy certified  delay at n = 10 / 100 / 1000
+Hermes, string argument                        marker         strict       yes  26 / 116 / 1016
+Hermes, string argument                        marker         eager        yes  0 / 0 / 0
+Hermes, string argument of marker prefixes     marker         strict       yes  27 / 123 / 1023
+Hermes, string argument of marker prefixes     marker         eager        yes  0 / 0 / 0
+Hermes, integer argument                       marker         strict       yes  25 / 115 / 1015
+Hermes, integer argument                       marker         eager        yes  0 / 0 / 0
+DeepSeek V3, string argument                   marker         strict       yes  33 / 123 / 1023
+DeepSeek V3, string argument                   marker         eager        yes  0 / 0 / 0
+Qwen3 XML, string value                        marker         strict       yes  48 / 138 / 1038
+Qwen3 XML, string value                        marker         eager        yes  0 / 0 / 0
+Qwen3 XML, string value of marker prefixes     marker         strict       yes  49 / 145 / 1045
+Qwen3 XML, string value of marker prefixes     marker         eager        yes  11 / 11 / 11
+Qwen3 XML, spaces inside a string value        marker         strict       yes  49 / 139 / 1039
+Qwen3 XML, spaces inside a string value        marker         eager        yes  0 / 0 / 0
+DSML, string value (string="true")             marker         strict       yes  44 / 134 / 1034
+DSML, string value (string="true")             marker         eager        yes  0 / 0 / 0
+Hermes, content                                marker         strict       yes  0 / 0 / 0
+Hermes, content                                marker         eager        yes  0 / 0 / 0
+Hermes, content of marker prefixes             marker         strict       yes  9 / 9 / 9
+Hermes, content of marker prefixes             marker         eager        yes  9 / 9 / 9
+Llama, content after a non-call object         marker         strict       yes  0 / 0 / 0
+Llama, content after a non-call object         marker         eager        yes  0 / 0 / 0
+Hermes, spaces inside content                  whitespace     strict       yes  11 / 101 / 1001
+Hermes, spaces inside content                  whitespace     eager        yes  11 / 101 / 1001
+Hermes, spaces inside content, then a call     whitespace     strict       yes  11 / 101 / 1001
+Hermes, spaces inside content, then a call     whitespace     eager        yes  11 / 101 / 1001
+Qwen3 XML, integer value                       typed          strict       yes  48 / 138 / 1038
+Qwen3 XML, integer value                       typed          eager        yes  35 / 125 / 1025
+Qwen3 XML, object value                        typed          strict       yes  50 / 140 / 1040
+Qwen3 XML, object value                        typed          eager        yes  37 / 127 / 1027
+GLM, integer value                             typed          strict       yes  34 / 124 / 1024
+GLM, integer value                             typed          eager        yes  22 / 112 / 1012
+DSML, typed value (string="false")             typed          strict       yes  44 / 134 / 1034
+DSML, typed value (string="false")             typed          eager        yes  28 / 118 / 1018
+GLM, call-close marker inside a value          recovery       strict       yes  34 / 124 / 1024
+GLM, call-close marker inside a value          recovery       eager        yes  22 / 112 / 1012
+Llama, whole-JSON call                         end of stream  strict       yes  14 / 104 / 1004
+Llama, whole-JSON call                         end of stream  eager        yes  14 / 104 / 1004

@@ -14,10 +14,12 @@ E(p).
 
 Four results follow. (1) Soundness against a parser's own batch result is free: an append-only parser can never
 be early with respect to itself. So both properties have to be measured against a fixed reference, and a parser
-can hide lateness by redefining what a cut-off stream means. (2) For seven tool-call formats, delay is bounded by
-marker length except where the semantics makes it unbounded. In these formats only two features do that: decisions
-that depend on the end of the stream (Llama's whole-output JSON calls), and recovery rules that reinterpret text already read
-(GLM and DeepSeek DSML). For each we give a pair of continuations proving that no parser can do better. (3) A
+can hide lateness by redefining what a cut-off stream means, and so can a delay metric. (2) A sufficient condition
+for bounded delay: bounded lookahead to find where a region ends, and per-character rendering. In seven tool-call
+formats, delay is bounded by marker length except where one of five features breaks the condition: the strict
+policy, whitespace trimming, typed values with a string fallback, recovery rules that reinterpret text already read,
+and end-of-stream decisions (Llama). For each we give a pair of continuations proving that no parser can do better,
+and each pair violates Choffrut's bounded variation. (3) A
 checker certifies earliestness prefix by prefix, using continuations as witnesses. On our parser it found five
 lateness bugs, one of them unbounded, and a crash, all now fixed. The parser is now certified earliest on all
 63,162 prefixes of the 281 CanIToolCall fixtures and on about 1.3 million prefixes of random and corrupted inputs,
@@ -55,8 +57,10 @@ recovery contract, and make it explicit.
 1. A definition of sound and earliest streaming for tool-call parsing, relative to a reference batch semantics
    (§2). The observation that soundness against a parser's own batch result is free, so both properties need a
    fixed reference, and lateness can hide in truncation semantics (§2.3).
-2. A classification of where delay comes from (§3). Delay is bounded by marker length, except for two features of
-   the semantics that make it unbounded. For each, a pair of continuations proves the lower bound for every parser.
+2. Where delay comes from (§3): a sufficient condition for bounded delay (Proposition 2), and five features of
+   current formats that break it. For each, a pair of continuations proves the lower bound for every parser.
+   Typed values with a string fallback are the costly one: every non-string argument of Qwen3 XML, GLM and DSML
+   waits for its close.
 3. A checker that certifies earliestness at each prefix with witness continuations, validated with planted-late
    mutants (§4). It found five lateness bugs and a crash in our own parser.
 4. A parser, earlystream, certified earliest on every prefix of the 281 CanIToolCall fixtures and of 6,300 random
@@ -109,64 +113,107 @@ is sound by Proposition 1 and passes every stream-equals-batch test; against the
 
 ## 3 Where delay comes from
 
-### 3.1 Lag
+### 3.1 Delay
 
-For a text x, let c(i) = max{ j ≤ i : M(x[:j]) ⊑ S(x[:i]) }: the latest cut whose truncated batch parse has
-already been shown. lag(i) = i − c(i) counts the input characters that the output has not caught up with. For an
-earliest parser this is a property of the format and semantics, not of the implementation.
+Take a text x. A character read at prefix length j is *released* at the first i ≥ j at which the earliest output
+E(x[:i]) contains its contribution to the message, and its delay is i − j. This is the delay of earliest query
+answering: the number of events between the point where a candidate is complete and the first point where it can
+be selected [GNT-slides]. A format and policy has *bounded delay* if one k bounds the delay of every character of
+every input. Delay is a property of the semantics, since an earliest parser releases each character exactly when E
+does.
 
-### 3.2 Bounded: marker holdback
+We first measured something else: lag behind the truncated parse, i − max{ j ≤ i : M(x[:j]) ⊑ S(x[:i]) }. It hides
+the cases that matter. Stopping inside a typed value drops that value, so a stream that holds the value is never
+behind the stop-here answer, and the lag stays at 10 while the value waits for its close. This is the trap of §2.3
+again, in the metric instead of the parser. Delay does not depend on what a cut-off stream means.
 
-In Hermes, Qwen3 XML and DeepSeek V3/V3.1, the only reason to wait is that the last few characters might be the
-start of a marker (`</tool_call>`, `</parameter>\n<parameter=`, `<｜tool▁call▁end｜>`). The wait ends as soon as the
-held text stops being a marker prefix. On the 281 fixtures the largest lag in these formats is 10 characters
-(Hermes, XML) and 19 (DeepSeek V3, V3.1). On synthetic calls with one string argument of n = 10, 100 and 1,000 characters, the maximum lag is 10, 10
-and 10 (Table 1).
+### 3.2 A sufficient condition
 
-### 3.3 Unbounded: two features of the semantics
+**Proposition 2** (eager policy). Suppose that after reading p, the reference semantics is inside a *region* that
+began at position s: the content, or the value of an argument of a call whose name is in E(p). Suppose the region's
+place in the message is the same for every completion of p, and:
+- **(H1) bounded lookahead:** whether the region ends at position k is determined by x[:k+L];
+- **(H2) per-character rendering:** the region's text t contributes enc(t) to the message, where enc(uv) =
+  enc(u)·enc(v) (the identity, or JSON string escaping), and nothing else in the message depends on t.
 
-**End-of-stream decisions.** For Llama 3's JSON format, the output is a call only if *all* of it, after trimming, is
-`;`-separated JSON objects with a string `name` and an object `parameters`/`arguments`. Otherwise the whole output is
-content.
+Then E(p) contains enc(p[s:|p|−L]), so every character of the region is released at most L characters after it is read.
 
-*Witness.* p = `{"name": "f", "parameters": {"a": "` xⁿ. With the continuation `"}}`, the output is a call. With
-`"}} tail`, all of it is content. The content is empty in one and the whole text in the other; there is a call in
-one and none in the other. So E(p) is empty for every n: **no parser can stream any part of a Llama JSON call**. Lag
-grows with the input (48, 138 and 1,038 at n = 10, 100 and 1,000).
+*Proof.* Ends at positions k ≤ |p| − L are decided by p alone, and the semantics is still inside the region after p,
+so in every completion p·c the region ends after |p| − L. Its text in p·c therefore starts with p[s:|p|−L], and by
+(H2) every M(p·c) contains enc(p[s:|p|−L]) at the same place. ∎
 
-**Recovery that reinterprets text already read.** CanIToolCall's rule 1 lets a value that never closes end at a
-call-close or next-parameter marker. Text after such a marker inside a value is ambiguous until the value's close
-arrives (it was text) or a value-open arrives first (the value ended at the marker).
+A region that ends at the first occurrence of a marker satisfies (H1) with L the longest marker length. It has a
+sharper bound: only the longest suffix that is a proper prefix of a marker is ever held. A JSON value that ends at
+its closing bracket satisfies (H1) with L = 1. Hermes and DeepSeek arguments are JSON text passed through, and
+Qwen3-XML, GLM and DSML string values are marker-terminated text. So in eager mode their delay is bounded by marker
+length.
 
-*Witness (GLM).* p = `<tool_call>f<arg_key>a</arg_key><arg_value>v</tool_call>` xⁿ. With the continuation
-`</arg_value></tool_call>`, the value is `v</tool_call>`xⁿ and there is no content. At end of stream, the value is
-`v` and xⁿ is content after the call. The arguments disagree right after `v`, and the content is xⁿ in one and empty
-in the other. So E(p) holds all n characters, under both policies (lag 22, 112 and 1,012). DSML has the same rule.
+### 3.3 Five ways to lose it, each with a lower bound for every parser
 
-**The classical form of this.** For string-to-string functions, Choffrut characterised the functions that a
-subsequential transducer computes, a deterministic finite-state machine that writes output as it reads. They are
-the functions of *bounded variation* with respect to d(u, v) = |u| + |v| − 2|u ∧ v|, where u ∧ v is the longest
-common prefix, plus a regularity condition. Bounded variation means inputs close in d have outputs close in d
-[Mohri 1997, Thm 6, after Choffrut 1978]. Both witness pairs above violate it. Encode a message as a string, content
-first, then the calls. Then the two inputs of each pair stay within d = 5 (Llama: the suffix ` tail`) and d = 24
-(GLM: `</arg_value></tool_call>`) of each other for every n, while their outputs are at distance at least 2n. So
-neither semantics is a subsequential function. Unbounded inherent lag is the streaming face of unbounded variation.
+Each feature below breaks one hypothesis or premise of Proposition 2. Each comes with two completions of the same
+prefix that disagree on n characters, so no parser can release those characters before the disagreement is resolved.
 
-### 3.4 Table 1 and what it means for format design
+1. **Strict policy** (premise: the call is in E). p = `<tool_call>\n{"name": "f", "arguments": {"a": "` xⁿ. With
+   `"}}\n</tool_call>` the call exists with xⁿ in its argument. At end of stream there is no call. Every argument
+   character waits for the call's close.
+2. **Whitespace trimming** (H2). Content whitespace directly before a call, or at end of stream, is dropped. With
+   p = `hi` + n spaces, the continuation `there` gives the content `hi`, n spaces, `there`. A call or end of stream
+   gives `hi`. The spaces wait for the next non-space character.
+3. **Typed values with a string fallback** (H2). A tag-format value is coerced to its declared type, and falls back
+   to the raw string if it does not fit. With p = `<parameter=a>\n` 1ⁿ, closing the value gives `{"a": 11…1}`. One
+   more `x` gives `{"a": "11…1x"}`. They disagree right after `{"a": `, so the whole value waits for its close.
+4. **Recovery that reinterprets text already read** (H1). CanIToolCall's rule 1 lets an unclosed value end at a
+   call-close or next-parameter marker. Text after such a marker is undecided until the value's close arrives (it
+   was text) or a value-open arrives first (the value ended at the marker). With p =
+   `<tool_call>f<arg_key>a</arg_key><arg_value>v</tool_call>` xⁿ, the continuation `</arg_value></tool_call>` gives the
+   value `v</tool_call>`xⁿ and no content. End of stream gives the value `v` and xⁿ as content.
+5. **End-of-stream decisions** (premise: the region's kind is fixed). Llama 3's output is a call only if *all* of it
+   is `;`-separated call objects. With p = `{"name": "f", "parameters": {"a": "` xⁿ, the continuation `"}}` gives a
+   call. `"}} tail` gives the whole text as content. Nothing of a Llama call can be streamed.
 
-| input family, size n | max lag, n = 10 / 100 / 1,000 | class |
-|---|---|---|
-| Hermes, Qwen3 XML: one long string argument | 10 / 10 / 10 | bounded (marker length) |
-| Llama: non-call JSON object, then n characters | 12 / 12 / 12 | bounded |
-| GLM: `</tool_call>` inside a value, then n characters | 22 / 112 / 1,012 | unbounded (recovery) |
-| Llama: whole-JSON call with an n-character argument | 48 / 138 / 1,038 | unbounded (end of stream) |
+All five pairs were checked against the parser (`eval/delay_scaling.py`, `notes/prototype.md`).
 
-The row "Llama: non-call JSON object" was 24 / 114 / 1,014 in our parser before the checker found the bug (§5.2).
-That was implementation lateness, not inherent.
+**The classical form.** Choffrut characterised the string functions that a subsequential transducer can compute
+(a deterministic finite-state machine that writes output as it reads). They are the functions of *bounded
+variation* for d(u, v) = |u| + |v| − 2|u ∧ v|, where u ∧ v is the longest common prefix, plus a regularity
+condition [Mohri 1997, Thm 6, after Choffrut 1978]. Every pair above violates bounded variation. The two inputs
+differ by a continuation of fixed length, so they stay within a constant d of each other for every n. Under a
+content-first encoding of messages, their outputs are at distance at least n. Unbounded inherent delay is the
+streaming face of unbounded variation.
 
-So the two unbounded classes are design choices. A format with an explicit end-of-call marker, or a recovery
-contract that never reinterprets text already read, has bounded delay. A contract writer who adds a recovery rule
-trades streaming latency for robustness, and that trade can now be stated precisely.
+### 3.4 Table 1, and what it means for format design
+
+Every input below is certified earliest by the checker (§4) in both policies, so the numbers belong to the format,
+not to our parser. Delay is the maximum over the n payload characters.
+
+| input (payload of n characters) | eager delay, n = 10 / 100 / 1,000 | strict delay, n = 1,000 | class |
+|---|---|---|---|
+| Hermes, string argument | 0 / 0 / 0 | 1,016 | bounded |
+| Qwen3 XML, string value | 0 / 0 / 0 | 1,038 | bounded |
+| Qwen3 XML, value made of `</parameter`x repeated | 11 / 11 / 11 | 1,045 | bounded (marker length) |
+| Hermes, content made of `<tool_cal`x repeated | 9 / 9 / 9 | 9 | bounded (marker length) |
+| DSML, `string="true"` value | 0 / 0 / 0 | 1,034 | bounded |
+| Hermes, spaces inside content | 11 / 101 / 1,001 | 1,001 | trimming |
+| Qwen3 XML, integer value | 35 / 125 / 1,025 | 1,038 | typed |
+| GLM, integer value | 22 / 112 / 1,012 | 1,024 | typed |
+| DSML, `string="false"` value | 28 / 118 / 1,018 | 1,034 | typed |
+| GLM, `</tool_call>` inside a value | 22 / 112 / 1,012 | 1,024 | recovery |
+| Llama, whole-JSON call | 14 / 104 / 1,004 | 1,004 | end of stream |
+
+(Full table with 19 input families: `results/delay-scaling.txt`.)
+
+The unbounded classes are design choices, and each has a streamable alternative:
+- **Typed values** are the costly one in practice: every integer, boolean or object argument in Qwen3 XML, GLM
+  and DSML waits for its close.
+  - The cause is the fallback to the raw string, not the typing. If the declared type alone decides the rendering,
+    and a value that does not fit is malformed rather than a string, then numbers and objects stream.
+  - DSML's `string="true|false"` attribute fixes the kind before the value starts, but a `false` value still falls
+    back.
+- **Trimming** costs only the length of a whitespace run, which is short in practice.
+- **Recovery rules** trade latency for robustness. A contract writer can now state that trade precisely: rule 1 makes
+  delay unbounded, and a rule that only ends a value at a marker *followed by* a value-open would not.
+- **Strict** is a policy, not a format: it buys "a call exists only when complete" with a delay of the call's
+  length.
 
 ## 4 Certifying earliestness
 
@@ -240,8 +287,9 @@ per character is O(1) amortised, plus marker-length terms.
 ### 5.2 What the checker found in it
 
 1. **Unbounded:** a Llama output whose leading object closes without being a call (`{"p": 1} tail`) was held to the
-   end of the stream. Fixed: content is decided once a part does not start with `{`, is no longer a JSON prefix, is
-   closed without being a call, or is followed by anything but whitespace or `;`.
+   end of the stream. Its content delay grew with the text; it is 0 now (Table 1). Fixed: content is decided once
+   a part does not start with `{`, is no longer a JSON prefix, is closed without being a call, or is followed by
+   anything but whitespace or `;`.
 2. Whitespace before a held `<|python_tag|>` prefix was held, though that marker keeps it: one character late.
 3. GLM/DSML recovery was decided at the next value close instead of at the first value-open in the held text.
 4. Typed values that no continuation can coerce any more fall back to the raw string, but they were held until the
@@ -343,8 +391,12 @@ the server.
 - **Certification is per prefix, not a proof for all inputs.** It covers the fixtures and 6,300
   random texts. A new kind of input could expose lateness the bank cannot see; every candidate so far was either
   fixed or explained.
-- **The bounded-delay class (§3.2) is an observation with measurements, not a theorem.** The unbounded lower bounds
-  (§3.3) are proofs, by witness pairs.
+- **Proposition 2 is a sufficient condition, not a characterisation.** That the regions of Hermes, DeepSeek,
+  Qwen3 XML, GLM and DSML satisfy (H1) and (H2) is argued from the formats' specs and confirmed by measurement. It is
+  not mechanically verified. The five unbounded features are the ones in these seven formats; another format could
+  add another. The lower bounds (§3.3) are proofs, by witness pairs.
+- **Delay is measured on synthetic inputs** with a recognisable payload. On real outputs there is no alignment of
+  output to input characters, so fixture-level numbers are lag (`results/lag.txt`), with the caveat of §3.1.
 - **The semantics is CanIToolCall's contract,** with our choices where it is silent: `None` for a string-or-null
   value reads as null, and an empty boolean value is "". A different contract gives a different E. The method
   carries over; the numbers do not.
@@ -375,20 +427,25 @@ the server.
 - **Earliest query answering.** For XPath/JSONPath-style queries over streamed trees, an answer node is output as
   soon as it is guaranteed regardless of how the document ends; MSO-definable unary queries can be answered with
   constant update time [EQA-streamed]. We apply the same criterion to a streaming *transformation* whose output is a
-  growing message, with a semantics that includes recovery from malformed input. *[Gauwin, Niehren and Tison,
-  "Bounded delay and concurrency for earliest query answering" (LATA 2009), is the natural source for §3. It is not
-  cited until read: its HAL page refused automated access.]*
+  growing message, with a semantics that includes recovery from malformed input. They show that some queries need
+  memory linear in the input, and note that the earlier line of work restricts attention to queries where delay and
+  concurrency can be bounded. That earlier line, by Gauwin, Niehren and Tison, defines delay and concurrency for
+  earliest query answering. For queries given by deterministic automata, it decides bounded delay in polynomial time
+  by reduction to automaton ambiguity, and to valuedness of recognisable tree relations [GNT-slides]. Our delay is
+  theirs, applied to output characters instead of selected nodes. Our semantics are not finite-state, so we give a
+  sufficient condition and lower bounds instead of a decision procedure.
 - **Sequential transducers.** Output as early as possible is the normal form behind the minimisation of sequential
   transducers, and Choffrut's bounded-variation theorem says which string functions a subsequential transducer can
   compute [Mohri 1997]. Tool-call semantics are not finite-state: they track JSON nesting and declared types. They
-  also produce structured messages, not strings. So we use the theorem only to place the two unbounded classes
+  also produce structured messages, not strings. So we use the theorem only to place the five unbounded features
   (§3.3), and we check the bound per prefix instead of by construction.
 
 ## 10 Conclusion
 
 "As early as possible, and no earlier" can be defined, checked and met for tool-call streaming. Once it is defined,
-the remaining delays separate cleanly. Some are inherent: Llama's whole-output JSON and recovery rules that
-reinterpret text force them. Others belong to implementations, and a checker finds those. Production engines leave
+the remaining delays separate cleanly. Some are inherent. Five features of current formats force them, and typed
+values with a string fallback are the one that costs the most. Others belong to implementations, and a checker
+finds those. Production engines leave
 some of each on the table: SGLang holds whole XML values and whole DeepSeek calls, and vLLM holds typed tag-format
 values for one parameter. The cost of parsing becomes visible in throughput only when the GPU is fast and streams are
 many.
@@ -398,7 +455,10 @@ many.
 - [CallDiff] K. Xu. *CallDiff: How Shotgun Tool-Call Parsing Bypasses Whole-Turn Authorization.* arXiv:2612.17987,
   v2, 18 Dec 2026.
 - [EQA-streamed] M. Gienieczko, M. Muñoz, F. Murlak, C. Paperman. *Earliest query answering over streamed trees.*
-  arXiv:2606.07408, 5 Jun 2026. (Abstract read; full text not yet.)
+  arXiv:2606.07408v1, 5 Jun 2026. (Full text read; the HTML version has no reference list.)
+- [GNT-slides] O. Gauwin, J. Niehren, S. Tison. *Bounded Delay and Concurrency for Earliest Query Answering.* Talk
+  slides, LATA 2009 (labri.fr/perso/ogauwin). Slides read; the paper itself (LATA 2009, LNCS 5457, pp. 350–361) and
+  the journal version (*Information and Computation* 209(3), 2011) **not read**: HAL refused automated access.
 - [llm-dialects] cB-Sigma/llm-dialects, README (Apache-2.0), read 21 Dec 2026. (README only; code not read.)
 - [HF] Hugging Face transformers, *Response Parsing* documentation (v5.27.0 links), read 21 Dec 2026.
 - [llama.cpp] ggml-org/llama.cpp, `docs/autoparser.md`, read 21 Dec 2026.
@@ -410,8 +470,9 @@ many.
 
 ## Before submission
 
-- Read the full text of [EQA-streamed], and find a readable copy of the Gauwin–Niehren–Tison work on bounded delay.
-- Decide whether §3.2 can be proved for a named class of specs (markers only, no recovery, known types), or stays an
-  observation.
+- Read the Gauwin–Niehren–Tison paper and journal version (HAL blocks automated access; a manual download works).
+- Check (H1)/(H2) mechanically from each format spec, instead of arguing them by hand.
+- Decide whether to propose the streamable typed-value contract (§3.4) to CanIToolCall's maintainers. That would
+  mean contacting them: the authors' decision.
 - Measure the plugin overhead in the server (§7), and compare against vLLM's ParserEngine parsers there.
 - Venue, license, and whether to make the repository public: the authors' decision.
