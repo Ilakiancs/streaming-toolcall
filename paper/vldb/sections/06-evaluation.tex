@@ -102,7 +102,9 @@ fixtures. These are the values that feature~3 makes late for every parser under 
 them past their close.
 
 SGLang is late in four formats. It holds Qwen3 XML values whole: on the generated outputs a value
-character appears a mean of 58 tokens after the reference shows it, and up to 313; on the fixtures, a 1,609-token
+character appears a mean of 58 tokens after the reference shows it, and up to 313. At the 11--16.5~ms mean
+inter-token latency of our H100 runs at 128 streams (\S\ref{sec:rq4}), that is 0.6--1.0~s on average and up to
+3.4--5.2~s; on the fixtures, a 1,609-token
 \code{content} argument appears in one piece. It holds whole calls in DeepSeek~V3 and DSML: its detector emits nothing
 for a DSML \code{invoke} until the invoke has closed, so a name appears a median of 31 tokens late on the generated
 outputs, and every value character is late. Since its value delays cover only the 262 DSML calls it gets right,
@@ -114,6 +116,20 @@ XML and GLM outputs). It streams typed values before they are complete, and ends
 without the contract's lookahead, under which \code{</parameter>} ends a value only if \code{<parameter=} or
 \code{</function>} follows. Both are guesses that are right when the output is well formed, and none was contradicted
 on our inputs.
+
+\para{Several tokens per delta.} The replays above send one token per delta, but servers can send several: vLLM
+has a server-wide and a per-request stream interval, and speculative decoding accepts several tokens per step. We
+replayed every input again with the same token ids grouped into chunks of 2, 4 and 8 tokens and into two random
+partitions of 1 to 8 tokens, 8,290 replays per engine. \es{} returns the same calls under every grouping, as an
+earliest parser must, since $\Earl(p)$ depends only on $p$. SGLang's result changes on 24 inputs, all with a call
+the model never finished, whose reported arguments then depend on the grouping. vLLM's result changes on 30 inputs,
+and 15 of them have no unfinished call: 14 DeepSeek~V3 and V3.1 fixtures and one Hermes fixture. vLLM's DeepSeek
+parsers update their state by counting special tokens per delta, so when one delta carries both the last argument
+characters and the call-close token, those characters are lost: a finished call such as \code|{"x":1}| arrives as
+\code|{"x| or with no arguments, and in one fixture the call is not reported at all. In the Hermes fixture, one
+grouping appends \code|{}| to a finished call's arguments, which no longer parse. The DeepSeek parsers are unchanged
+in vLLM~0.35.0. No engine showed a contradicted
+state under any grouping.
 
 \subsection{RQ3: Calls the model never finished}\label{sec:rq3}
 

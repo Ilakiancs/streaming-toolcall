@@ -72,7 +72,7 @@ Engine comparisons run vLLM 0.34.0 and SGLang 1.0.0 from their wheels in virtual
 
 | paper | command | output |
 |---|---|---|
-| Table 1, delay of each feature | `python3 -I eval/delay_scaling.py` | `results/delay-scaling.txt` |
+| Table 1, delay of each feature | `python3 -I eval/delay_scaling.py fallback declared` | `results/delay-scaling.txt` |
 | §3.2, bounded holdback check | `python3 -I eval/holdback_check.py` | `results/holdback-check.txt` |
 | Prop. 3.3, memory witnesses | `python3 -I eval/memory_witness.py` | `results/memory-witness.txt` |
 | Table 2, declared contract | `python3 -I eval/contract_impact.py`, `eval/declared_check.py` | `results/contract-impact.txt` |
@@ -81,6 +81,7 @@ Engine comparisons run vLLM 0.34.0 and SGLang 1.0.0 from their wheels in virtual
 | Table 5, certification | `eval/earliest.py strict` and `eager`, `eval/earliest_fuzz.py`, `eval/earliest_heldout.py` | `results/earliest-*.txt` |
 | RQ1, held-out evaluation | `heldout/evaluate.py`, `heldout/triage.py`, `heldout/dsml_reference_check.py` | `heldout/README.md`, `results/dsml-reference-check.txt` |
 | Table 6, Figure 2 | `bench/engines_earliest.py`, then `analysis/engines_earliest.py` and `analysis/delay_distribution.py` | `results/engines-earliest*.md` |
+| RQ2, several tokens per delta | `bench/chunking.py reference`, `vllm`, `sglang` | `results/chunking-*.txt` |
 | Table 7, unfinished calls | `python3 -I heldout/unfinished_calls.py` | `results/heldout-unfinished-calls.txt` |
 | RQ4, parser cost | `bench/h2h.py` | `results/h2h.md` |
 | RQ4, Figure 3 | `bench/server/modal_app.py`, `bench/server/analyze.py` | `results/server-ab-modal*/` |

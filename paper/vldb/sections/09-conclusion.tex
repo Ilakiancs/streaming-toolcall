@@ -7,5 +7,6 @@ string fallback for typed values, can be removed at almost no cost on real outpu
 implementations, and a checker finds it: in our own parser it found five lateness bugs, and in production engines it
 measures how much is left on the table. vLLM is close to the bound; SGLang holds whole XML values and whole DeepSeek
 calls. Measuring against the bound also exposed errors that are not about timing: both engines report calls that the
-model never finished as finished ones, and SGLang trims DeepSeek string values. A per-call completeness bit, decided as
+model never finished as finished ones, SGLang trims DeepSeek string values, and vLLM's DeepSeek parsers lose
+arguments of finished calls when tokens arrive several per delta, which an earliest parser cannot do. A per-call completeness bit, decided as
 early as the bound allows, would let clients act on finished calls at once and never on unfinished ones.

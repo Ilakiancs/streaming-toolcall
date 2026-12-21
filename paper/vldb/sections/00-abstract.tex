@@ -10,6 +10,7 @@ memory, are unbounded for every parser; for one of them, typed values with a str
 contract that changes 2 of 1,056 real outputs. We build a checker that certifies earliestness prefix by prefix, and
 a parser that it certifies on every prefix of 6,581 test texts and 1,403 real model outputs. On those outputs, from
 four models, vLLM is within 0.2 tokens of the bound on average, while SGLang shows XML argument values 58 tokens
-late and DeepSeek calls only once they close; both engines report calls the model never finished as finished ones.
+late and DeepSeek calls only once they close; both engines report calls the model never finished as finished ones,
+and vLLM's DeepSeek parsers lose the arguments of finished calls when tokens arrive several per delta.
 On an H100, the earliest parser raises throughput over vLLM's Hermes parser by 18.5\% and 24.4\% in two runs.
 \end{abstract}

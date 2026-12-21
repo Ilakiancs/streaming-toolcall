@@ -26,9 +26,10 @@ Neither says when text is decided, and neither checks that its parser shows text
 definition, there is no way to tell whether a parser that holds text is being careful or merely slow, or how much
 of the holding is forced by the format itself.
 
-\para{Earliest emission.} We define the optimum, following earliest query answering on streamed
-trees, where an answer is output as soon as it is certain~\cite{gnt2011,eqastreamed}. Here the output is not a set
-of nodes but a growing message. Fix a reference batch semantics $\M$, which says what a finished output means,
+\para{Earliest emission.} A serving engine that parses a streamed output evaluates a query on a data stream: it
+maps a stream of characters to a structured record, a message of content and calls, that grows as the stream is
+read. We define the optimum following earliest query answering on streamed XML and JSON, where an answer is output
+as soon as it is certain~\cite{gnt2011,eqastreamed}. Here the output is not a set of nodes but a growing message. Fix a reference batch semantics $\M$, which says what a finished output means,
 including a cut-off or malformed one; we take it from the CanIToolCall fixtures and recovery
 contract~\cite{canitoolcall}. After a prefix $p$, the earliest output $\Earl(p)$ is the longest message that
 $\M(p \cat c)$ extends for every completion $c$ of $p$. A streaming parser is \emph{sound} if it never shows more
@@ -62,7 +63,8 @@ that the format forces on every parser, and delay that a particular implementati
   fixtures and on real outputs of four models. vLLM is within 0.2 tokens of the bound on average; SGLang shows
   Qwen3-XML values a mean of 58 tokens late and DeepSeek calls only once they close. Both engines report calls the
   model never finished as finished calls, and SGLang trims whitespace from DeepSeek string values, changing 72 of
-  290 finished outputs. End to end (\S\ref{sec:rq4}), the earliest parser raises throughput over vLLM's Hermes
+  290 finished outputs. When tokens arrive several per delta, \es{}'s results do not change, while vLLM's DeepSeek
+  parsers lose the arguments of finished calls. End to end (\S\ref{sec:rq4}), the earliest parser raises throughput over vLLM's Hermes
   parser by 18.5\% and 24.4\% in two H100 runs at 256 concurrent streams.
 \end{itemize}
 

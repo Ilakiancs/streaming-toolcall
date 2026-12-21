@@ -1,0 +1,17 @@
+engine: reference
+input set        format         inputs   runs  changed inputs chg contra@1  contra errors
+fixtures         deepseek-v3        20    100        0          0        0       0      0
+fixtures         deepseek-v31       12     60        0          0        0       0      0
+fixtures         dsml               57    285        0          0        0       0      0
+fixtures         glm                54    270        0          0        0       0      0
+fixtures         qwen3-hermes       54    270        0          0        0       0      0
+fixtures         qwen3-xml          58    290        0          0        0       0      0
+heldout-dsml     dsml              352   1760        0          0        0       0      0
+heldout-glm      glm               352   1760        0          0        0       0      0
+heldout-qwen     qwen3-hermes      352   1760        0          0        0       0      0
+heldout-qwen     qwen3-xml         347   1735        0          0        0       0      0
+total                             1658   8290        0          0        0       0      0
+
+inputs whose result changed: 0, of which with a call the model never finished: 0
+
+examples of changed results (input set, id, chunking, one-token result, chunked result):
