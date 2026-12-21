@@ -10,7 +10,7 @@ engine's final calls and its intermediate states with the one-token-per-delta re
     is not a prefix of the final arguments), as in analysis/engines_earliest.py.
 
 Chunkings: fixed sizes 2, 4 and 8 tokens, and two random partitions with sizes uniform in 1..8 (seeds 1, 2).
-Inputs: the CanIToolCall fixtures (the reference run's tokens) and the 1,403 held-out outputs (the model's tokens).
+Inputs: the CanIToolCall fixtures (the reference run's tokens) and the held-out outputs (the model's tokens).
 
     .engines/venv-vllm/bin/python bench/chunking.py reference > results/chunking-reference.txt
     .engines/venv-vllm/bin/python bench/chunking.py vllm      > results/chunking-vllm.txt
@@ -113,9 +113,9 @@ def inputs():
         if name not in toks: toks[name] = load_tok(*E.TOK[name])
         yield 'fixtures', fx, r['ids'], r['deltas'], toks[name]
     import evaluate as H
-    for hs in ('qwen', 'glm', 'dsml'):
+    for hs in ('qwen', 'glm', 'glm53', 'dsml'):
         H.FILES = {'qwen': ['qwen3-0.6b.jsonl', 'qwen3.5-0.8b.jsonl'], 'glm': ['glm-4.6v-flash.jsonl'],
-                   'dsml': ['deepseek-v4.1-flash.jsonl']}[hs]
+                   'glm53': ['glm-5.3.jsonl'], 'dsml': ['deepseek-v4.1-flash.jsonl']}[hs]
         for fx, ids, deltas, tok in E.heldout_inputs():
             if deltas: yield f'heldout-{hs}', fx, ids, deltas, tok
 
