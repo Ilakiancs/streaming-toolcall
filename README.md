@@ -7,7 +7,8 @@ characterise which format features make it arbitrarily late for every parser, gi
 parser earliest prefix by prefix, and build **earlystream**, a parser certified earliest on every prefix of 6,581
 test texts and 1,403 real model outputs. We then measure vLLM 0.34 and SGLang 1.0 against the bound.
 
-The paper is in [`paper/vldb/`](paper/vldb/) ([PDF](paper/vldb/main.pdf)) and is under submission.
+The paper is in [`paper/vldb/`](paper/vldb/) ([PDF](paper/vldb/main.pdf)) and is under submission. Code and data
+are archived on Zenodo: [doi:10.5281/zenodo.25503637](https://doi.org/10.5281/zenodo.25503637).
 
 ## Main results
 
@@ -110,6 +111,7 @@ If you use this code or data, please cite the paper (see also [`CITATION.cff`](C
   title  = {As Early as Possible, and No Earlier: Earliest Emission for Streaming Tool-Call Parsing},
   year   = {2026},
   note   = {Under submission},
+  doi    = {10.5281/zenodo.25503637},
   url    = {https://github.com/Ilakiancs/streaming-toolcall}
 }
 ```

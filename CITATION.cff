@@ -7,6 +7,7 @@ authors:
     given-names: Ilakian
     orcid: "https://orcid.org/0009-0007-2501-159X"
     email: ilakian15@gmail.com
+doi: "10.5281/zenodo.25503637"
 repository-code: "https://github.com/Ilakiancs/streaming-toolcall"
 license: MIT
 version: "1.0.0"
