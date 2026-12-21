@@ -10,6 +10,19 @@ from earlystream.core import Stream, parse
 from earlystream.formats import spec_for, make_stream, parse_any
 
 FIX = Path(__file__).resolve().parent.parent / 'vendor/canitoolcall/fixtures'
+_FAM = {}
+
+
+def gen_prompt(fx):
+    """The fixture's generation_prompt, else its reference model's default_generation_prompt from family.json
+    (models[0], exact repo match), as CanIToolCall's ReplayInput.from_fixture does."""
+    if fx.get('generation_prompt') is not None:
+        return fx['generation_prompt']
+    fam = fx['family']
+    if fam not in _FAM:
+        _FAM[fam] = json.loads((FIX / fam / 'family.json').read_text())
+    ref = next((m for m in _FAM[fam].get('reference_models', []) if m['repo'] == fx['models'][0]), None)
+    return ref.get('default_generation_prompt') if ref else None
 
 
 def chunkings(text, seeds=8):
@@ -65,7 +78,7 @@ def run(policy='strict', verbose=False):
             continue
         if fx.get('assumes'):
             tally['skipped (assumes)'] += 1; continue
-        ref = parse_any(spec, fx['raw_output'], fx.get('generation_prompt'), policy, fx.get('tools'))
+        ref = parse_any(spec, fx['raw_output'], gen_prompt(fx), policy, fx.get('tools'))
         if any(not c.complete for c in ref.calls):
             tally['eager: call committed early, then flagged incomplete'] += 1
         # a client honours complete=False by discarding the call; score what it ends up with
@@ -74,7 +87,7 @@ def run(policy='strict', verbose=False):
         tally[f'nonstream {v}'] += 1
         diverge = mono = 0
         for label, chunks in chunkings(fx['raw_output']):
-            s = make_stream(spec, fx.get('generation_prompt'), policy, fx.get('tools'))
+            s = make_stream(spec, gen_prompt(fx), policy, fx.get('tools'))
             prev = s.msg
             for ch in chunks:
                 s.feed(ch)

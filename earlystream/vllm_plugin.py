@@ -2,7 +2,7 @@
 
     vllm serve MODEL --enable-auto-tool-choice --tool-parser-plugin earlystream/vllm_plugin.py --tool-call-parser earlystream
 
-Environment: EARLYSTREAM_FORMAT = hermes (default) | qwen3_xml | deepseek_v31 | deepseek_v3,
+Environment: EARLYSTREAM_FORMAT = hermes (default) | qwen3_xml | deepseek_v31 | deepseek_v3 | glm | dsml,
 EARLYSTREAM_POLICY = eager (default; streams arguments like vLLM's own parsers) | strict.
 
 The parser sets ``engine_based_streaming``, so vLLM's ``StreamState`` hands it only the new delta instead of
@@ -26,7 +26,8 @@ from vllm.renderers.chat_utils import make_tool_call_id  # noqa: E402
 from vllm.tool_parsers.abstract_tool_parser import ToolParser, ToolParserManager  # noqa: E402
 
 SPECS = {'hermes': formats.HERMES, 'qwen3_xml': formats.QWEN3_XML,
-         'deepseek_v31': formats.DEEPSEEK_V31, 'deepseek_v3': formats.DEEPSEEK_V3}
+         'deepseek_v31': formats.DEEPSEEK_V31, 'deepseek_v3': formats.DEEPSEEK_V3,
+         'glm': formats.GLM, 'dsml': formats.DSML_SPEC}
 
 
 def _tool_dicts(tools):

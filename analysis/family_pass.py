@@ -1,4 +1,4 @@
-"""Per-fixture outcome of each engine in CanIToolCall's 17 Dec 2026 snapshot, on the 170 fixtures earlystream covers.
+"""Per-fixture outcome of each engine in CanIToolCall's 17 Dec 2026 snapshot, on the fixtures earlystream covers (281 with GLM and DSML).
 A fixture passes when every check (non-streamed expected_match/expected_error, every streamed strategy,
 stream_equals_nonstream, split_invariance) is pass or soft_pass. Data only; no CanIToolCall code is run."""
 import collections, glob, gzip, json, sys

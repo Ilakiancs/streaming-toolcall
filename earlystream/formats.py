@@ -1,6 +1,7 @@
 """Format specs. Marker strings are copied from CanIToolCall's family notes and fixtures."""
 from .core import Spec, Stream
 from .xml import XmlSpec, XmlStream
+from .tags import TagSpec, TagStream, GLM, DSML_SPEC
 
 DS_SECTION = ('<｜tool▁calls▁begin｜>', '<｜tool▁calls▁end｜>')
 DS_CALL = ('<｜tool▁call▁begin｜>', '<｜tool▁call▁end｜>')
@@ -30,12 +31,18 @@ def spec_for(fixture: dict) -> Spec | None:
         return DEEPSEEK_V3
     if fam == 'llama' and 'x-llama-json' in tags:
         return LLAMA_JSON
+    if fam == 'glm':
+        return GLM
+    if fam == 'deepseek' and tags & {'x-deepseek-v32', 'x-deepseek-v4', 'x-deepseek-v41'}:
+        return DSML_SPEC
     return None
 
 
 def make_stream(spec, generation_prompt=None, policy='strict', tools=None):
     if isinstance(spec, XmlSpec):
         return XmlStream(spec, generation_prompt, policy, tools)
+    if isinstance(spec, TagSpec):
+        return TagStream(spec, generation_prompt, policy, tools)
     return Stream(spec, generation_prompt, policy)
 
 

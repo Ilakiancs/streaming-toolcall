@@ -6,6 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from earlystream.core import Stream, parse
 from earlystream.formats import spec_for, make_stream, parse_any
+from eval.conformance import gen_prompt
 
 
 def below(a, b):
@@ -22,7 +23,7 @@ for fx in fixtures:
     spec = spec_for(fx)
     if spec is None or fx.get('assumes'):
         continue
-    x, gp = fx['raw_output'], fx.get('generation_prompt')
+    x, gp = fx['raw_output'], gen_prompt(fx)
     full = parse_any(spec, x, gp, POLICY, fx.get('tools'))
     s = make_stream(spec, gp, POLICY, fx.get('tools'))
     for i, ch in enumerate(x):

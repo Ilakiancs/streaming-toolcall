@@ -78,3 +78,27 @@ by the time half the output is produced; strict and end-of-stream buffering have
 * Head-to-head: vLLM's newer ParserEngine (qwen3_coder) is already linear, 1.8× slower than earlystream. The large
   speedups are against vLLM's older Hermes/DeepSeek parsers and SGLang's JSON detectors. See `results/h2h.md`.
 * Rules were designed with the fixtures visible; the held-out evaluation (engine test suites) is next.
+
+## Update (2026-12-21): GLM and DSML
+
+* `earlystream/tags.py` adds GLM (4.5 newline, 4.7/5.x compact) and DeepSeek DSML (V3.2 `function_calls`, V4
+  `tool_calls`, V4.1 leading-space tags, self-closing invoke). String values are raw; others are JSON, typed by
+  schema (GLM) or `string="true|false"` (DSML). A value ends only at its own close tag. Recovery rule 1 is
+  implemented by holding everything after a call close or next-parameter open inside a value: if the value's
+  close follows (and no value open came between), the held text was text; otherwise the value ends at the marker.
+  A nameless call is parsed in full (so markup in its values stays text) and dropped at its close; a call with
+  broken syntax is skipped up to its close, and its text is not content (unlike Qwen XML).
+* Conformance: 281/281 both policies (54 GLM, 57 DSML added), 0 stream≠nonstream, 0 non-monotone, 63,162 prefixes
+  sound. Conformance now falls back to the reference model's `default_generation_prompt`, as CanIToolCall's
+  `ReplayInput.from_fixture` does (GLM 4.7 has no opening `<think>`).
+* Fuzz (`eval/fuzz_tags.py`, 3,000 cases, P1–P6; P6 = broken syntax drops only that call): 0 failures. It found
+  two real bugs during development: text after a malformed DSML invoke became content and swallowed the later
+  invokes, and skipping a nameless call blindly misread markup inside its values. P4 skips cuts inside a value
+  that holds a recovery marker: such a prefix is the same text as a malformed call that rule 1 recovers.
+* Mutants (`eval/mutants_tags.py`): 9 planted bugs, 0 missed. "No recovery" is caught only by fixtures (fuzz avoids
+  ambiguous values by design); "malformed text becomes content" only by P6.
+* Engines on the same fixtures (CanIToolCall 17 Dec snapshot, data only): GLM vLLM 44/54, SGLang 34/54,
+  llama.cpp 44/54; DSML vLLM 49/57, SGLang 50/57, llama.cpp 30/57. All covered fixtures: vLLM 209/281, SGLang
+  209/281. As before, earlystream's rules were written with these fixtures visible; this is not a held-out result.
+* Not measured: speed against vLLM's GLM/DSML parsers (ParserEngine adapters `glm47`, `deepseek_v41`). They need
+  the GLM-4.7 and DeepSeek-V4.1 tokenizers, which are not cached here.
