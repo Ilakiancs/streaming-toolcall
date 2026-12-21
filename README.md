@@ -112,6 +112,6 @@ If you use this code or data, please cite the paper (see also [`CITATION.cff`](C
   year   = {2026},
   note   = {Under submission},
   doi    = {10.5281/zenodo.25503637},
-  url    = {https://github.com/Ilakiancs/streaming-toolcall}
+  url    = {https://github.com/Ilakiancs/earliest-emission}
 }
 ```
