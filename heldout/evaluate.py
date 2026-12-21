@@ -19,19 +19,29 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
-# HELDOUT_SET=glm or dsml selects the GLM-4.6V-Flash or DeepSeek V4.1 Flash outputs; results files get a -glm / -dsml suffix
+# HELDOUT_SET=glm, glm53 or dsml selects the GLM-4.6V-Flash, GLM-5.3 or DeepSeek V4.1 Flash outputs; results files get a
+# -glm / -glm53 / -dsml suffix
 SET = os.environ.get('HELDOUT_SET', 'qwen')
 FILES = {'qwen': ['qwen3-0.6b.jsonl', 'qwen3.5-0.8b.jsonl'], 'glm': ['glm-4.6v-flash.jsonl'],
-         'dsml': ['deepseek-v4.1-flash.jsonl']}[SET]
+         'glm53': ['glm-5.3.jsonl'], 'dsml': ['deepseek-v4.1-flash.jsonl']}[SET]
 SUF = '' if SET == 'qwen' else '-' + SET
 ENGINE_PARSERS = {'qwen3-hermes': ('hermes', 'qwen'), 'qwen3-xml': ('qwen3_coder', 'qwen3_coder'),
                   'glm': ('glm45', 'glm'), 'deepseek': ('deepseek_v41', 'deepseekv41')}
-REC_TAGS = {'glm': ['x-glm45'], 'deepseek': ['x-deepseek-v41']}
+REC_TAGS = {'glm': ['x-glm45'], 'deepseek': ['x-deepseek-v41']}     # defaults for records that carry no tags
+
+
+def rec_tags(rec):
+    return rec.get('tags') or REC_TAGS.get(rec['family'], [])
+
+
+def engine_parsers(rec):
+    """(vLLM parser, SGLang parser) for a record; GLM-4.7-layout outputs (GLM-5.x, tagged x-glm47) use the glm47 parsers."""
+    return ('glm47', 'glm47') if 'x-glm47' in rec_tags(rec) else ENGINE_PARSERS[rec['family']]
 
 
 def rec_spec(rec):
     from earlystream.formats import spec_for
-    return spec_for(dict(rec, tags=REC_TAGS.get(rec['family'], [])))
+    return spec_for(dict(rec, tags=rec_tags(rec)))
 
 
 def records():
@@ -158,7 +168,7 @@ def eval_vllm(parser_override=None, out_name='vllm'):
             res['error'] = 'detok'; out.write(json.dumps(res) + '\n'); continue
         ids, ds = after_think(rec, rec['output_token_ids'], deltas)
         text = ''.join(ds)
-        cls = ParserManager.get_parser(tool_parser_name=parser_override or ENGINE_PARSERS[rec['family']][0], reasoning_parser_name=None,
+        cls = ParserManager.get_parser(tool_parser_name=parser_override or engine_parsers(rec)[0], reasoning_parser_name=None,
                                        enable_auto_tools=True, model_name=rec['model'], is_harmony=False, tokenizer=tok)
 
         def fresh():
@@ -203,7 +213,7 @@ def eval_sglang():
         _, ds = after_think(rec, rec['output_token_ids'], deltas)
         text = ''.join(ds)
         tools = [Tool(**t) for t in rec['tools']]
-        name = ENGINE_PARSERS[rec['family']][1]
+        name = engine_parsers(rec)[1]
         try:
             _, calls = FunctionCallParser(tools, name).parse_non_stream(text)
             res['nonstream'] = norm_calls([(tools[c.tool_index].function.name if c.name is None else c.name, c.parameters) for c in calls])

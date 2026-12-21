@@ -108,8 +108,10 @@ def heldout_inputs():
         tok = H.load_tok(rec['model'], rec['revision'])
         deltas = H.token_deltas(tok, rec['output_token_ids'], rec['raw_output'])
         # reasoning is stripped below, so each format's prompt says reasoning is closed
-        gp = {'glm': '<|assistant|>\n<think></think>', 'deepseek': '<｜Assistant｜></think>'}.get(rec['family'], '<|im_start|>assistant\n')
-        fx = dict(rec, tags=H.REC_TAGS.get(rec['family'], []), generation_prompt=gp)
+        tags = H.rec_tags(rec)
+        gp = {'glm': '<|assistant|><think></think>' if 'x-glm47' in tags else '<|assistant|>\n<think></think>',
+              'deepseek': '<｜Assistant｜></think>'}.get(rec['family'], '<|im_start|>assistant\n')
+        fx = dict(rec, tags=tags, generation_prompt=gp)
         if deltas is None:
             out.append((fx, None, None, tok)); continue
         ids, ds = H.after_think(rec, rec['output_token_ids'], deltas)

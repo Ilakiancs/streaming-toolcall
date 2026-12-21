@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'analysis'))
 from engines_earliest import timeline, values, loads   # noqa: E402
 
-SETS = {'': ('qwen3-hermes', 'qwen3-xml'), '-glm': ('glm',), '-dsml': ('dsml',)}
+SETS = {'': ('qwen3-hermes', 'qwen3-xml'), '-glm': ('glm',), '-glm53': ('glm',), '-dsml': ('dsml',)}
 NAMES = {'qwen3-hermes': 'hermes', 'qwen3-xml': 'xml', 'glm': 'glm', 'dsml': 'dsml'}
 D = 320
 OUT = ROOT / 'paper/vldb/figures/data'
@@ -44,15 +44,18 @@ def delays(suf, engine):
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     for suf, fmts in SETS.items():
+        if not (ROOT / f'results/engines-earliest-heldout{suf}-reference.jsonl').exists():
+            continue
         for e in ('vllm', 'sglang'):
             dd = delays(suf, e)
             for f in fmts:
                 v = dd[f]
-                print(f'{e:6} {f:13} chars {len(v):6}  mean {statistics.fmean(v):6.1f}  max {max(v):4}  late {sum(x > 0 for x in v)}')
+                name = NAMES[f] + ('53' if suf == '-glm53' else '')
+                print(f'{e:6} {name:13} chars {len(v):6}  mean {statistics.fmean(v):6.1f}  max {max(v):4}  late {sum(x > 0 for x in v)}')
                 rows = ['d frac']
                 for d in range(D + 1):
                     rows.append(f'{d} {sum(x > d for x in v) / len(v):.5f}')
-                (OUT / f'ccdf-{e}-{NAMES[f]}.dat').write_text('\n'.join(rows) + '\n')
+                (OUT / f'ccdf-{e}-{name}.dat').write_text('\n'.join(rows) + '\n')
 
 
 if __name__ == '__main__':

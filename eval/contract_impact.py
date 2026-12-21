@@ -80,7 +80,8 @@ if __name__ == '__main__':
     print(f'held-out typed values (non-string declared type) in strict-parsed calls: {len(tv)}, falling back to a string: {len(fb)}')
     for t in fb[:10]: print('   ', t)
     # held-out GLM-4.6V-Flash and DeepSeek V4.1 Flash outputs, when generated (heldout/generate_glm_modal.py, generate_api_dsml.py)
-    for f, fam, tag in (('glm-4.6v-flash.jsonl', 'glm', 'x-glm45'), ('deepseek-v4.1-flash.jsonl', 'deepseek', 'x-deepseek-v41')):
+    for f, fam, tag in (('glm-4.6v-flash.jsonl', 'glm', 'x-glm45'), ('glm-5.3.jsonl', 'glm', 'x-glm47'),
+                        ('deepseek-v4.1-flash.jsonl', 'deepseek', 'x-deepseek-v41')):
         if not (ROOT / 'heldout' / f).exists(): continue
         held = [json.loads(l) for l in open(ROOT / 'heldout' / f) if l.strip()]
         for h in held: h['tags'] = [tag]

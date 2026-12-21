@@ -1,7 +1,7 @@
 """Earliest-emission certificate on the held-out model outputs (text after </think>, as the engines see it), eager
 policy, so that they can serve as the reference in analysis/engines_earliest.py --heldout.
 
-    python3 -I eval/earliest_heldout.py          (HELDOUT_SET=glm or dsml for the other sets)
+    python3 -I eval/earliest_heldout.py          (HELDOUT_SET=glm, glm53 or dsml for the other sets)
 """
 import json, os, sys
 from multiprocessing import Pool

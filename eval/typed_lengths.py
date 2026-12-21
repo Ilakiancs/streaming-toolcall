@@ -39,6 +39,8 @@ if __name__ == '__main__':
     row('held-out Qwen3.5-0.8B (Qwen3 XML)', [json.loads(l) for l in open(ROOT / 'heldout/qwen3.5-0.8b.jsonl') if l.strip()], XML)
     if (ROOT / 'heldout/glm-4.6v-flash.jsonl').exists():
         row('held-out GLM-4.6V-Flash (GLM)', [json.loads(l) for l in open(ROOT / 'heldout/glm-4.6v-flash.jsonl') if l.strip()], GLMP)
+    if (ROOT / 'heldout/glm-5.3.jsonl').exists():
+        row('held-out GLM-5.3 (GLM)', [json.loads(l) for l in open(ROOT / 'heldout/glm-5.3.jsonl') if l.strip()], GLMP)
     if (ROOT / 'heldout/deepseek-v4.1-flash.jsonl').exists():
         row('held-out DeepSeek V4.1 Flash (DSML)', [json.loads(l) for l in open(ROOT / 'heldout/deepseek-v4.1-flash.jsonl') if l.strip()], DSML41)
     fx = [json.loads(l) for f in sorted(glob.glob(str(ROOT / 'vendor/canitoolcall/fixtures/*/*.jsonl'))) for l in open(f) if l.strip()]

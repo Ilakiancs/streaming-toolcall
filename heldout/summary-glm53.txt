@@ -1,0 +1,25 @@
+== glm
+      4  eager flagged incomplete
+      0  eager: invalid args
+      0  eager: non-monotone
+      0  eager: stream≠nonstream
+      0  eager: unsound prefix
+    376  earlystream calls
+    352  outputs
+    349  sglang nonstream agrees
+      3  sglang nonstream differs
+    346  sglang stream agrees
+      6  sglang stream differs
+      6  sglang stream≠own nonstream
+      0  strict: invalid args
+      0  strict: non-monotone
+      0  strict: stream≠nonstream
+      0  strict: unsound prefix
+      3  truncated (length)
+    346  vllm nonstream agrees
+      6  vllm nonstream differs
+    348  vllm stream agrees
+      4  vllm stream differs
+      6  vllm stream≠own nonstream
+    320  with call markup
+disagreements written: 19

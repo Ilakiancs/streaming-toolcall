@@ -4,3 +4,5 @@ __pycache__/
 .DS_Store
 *.zip
 .venv/
+# per-token engine states for GLM-5.3 (195 MB each); regenerate with bench/engines_earliest.py --heldout, HELDOUT_SET=glm53
+results/engines-earliest-heldout-glm53-*.jsonl

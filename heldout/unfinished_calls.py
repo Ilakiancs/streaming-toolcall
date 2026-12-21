@@ -17,7 +17,7 @@ from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SETS = [('Qwen3-0.6B + Qwen3.5-0.8B', ''), ('GLM-4.6V-Flash', '-glm'), ('DeepSeek V4.1 Flash', '-dsml')]
+SETS = [('Qwen3-0.6B + Qwen3.5-0.8B', ''), ('GLM-4.6V-Flash', '-glm'), ('GLM-5.3', '-glm53'), ('DeepSeek V4.1 Flash', '-dsml')]
 
 
 def load(name, suf):
@@ -80,7 +80,7 @@ def _started_keys(e):
     from earlystream.formats import parse_any
     if not _RAW:
         for f in sum(({'qwen': ['qwen3-0.6b.jsonl', 'qwen3.5-0.8b.jsonl'], 'glm': ['glm-4.6v-flash.jsonl'],
-                      'dsml': ['deepseek-v4.1-flash.jsonl']}.values()), []):
+                      'glm53': ['glm-5.3.jsonl'], 'dsml': ['deepseek-v4.1-flash.jsonl']}.values()), []):
             if (HERE / f).exists():
                 for l in open(HERE / f): r = json.loads(l); _RAW[r['id']] = r
     rec = _RAW[e['id']]
