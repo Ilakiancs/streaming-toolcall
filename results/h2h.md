@@ -6,7 +6,7 @@
 |---|---|
 | vLLM 0.34.0 | Linux aarch64 wheel, sha256 7d96231f…f405, unpacked (as CanIToolCall's scripts/engines/vllm.sh) |
 | SGLang 1.0.0 | cp312 aarch64 wheel, sha256 c5578649…6d2 |
-| earlystream | `eager` policy, commit 5714d0f + fixes |
+| earlystream | `eager` policy, commit f4b096f + fixes |
 
 - **Engine code.** The parser code in both wheels is byte-identical to the tagged source I read first.
 - **Tokenizers.** Fixture-pinned: Qwen3-0.6B @c1899de, DeepSeek-V3.1 @c0781d0, DeepSeek-V3-0324 @e9b33ad.

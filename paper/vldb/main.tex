@@ -1,7 +1,6 @@
 % PVLDB Vol. 20 (VLDB 2027) submission. Template: github.com/vldbproceedings/VLDB-Template (acmart.cls v2.19,
 % pvldb.sty v1.0), unmodified. The two VLDB blocks below are copied verbatim from the template's main.tex.
-% This file and sections/*.tex are the paper's source. paper/draft.md is the earlier Markdown draft (v0.3), kept as
-% a record; it is no longer converted.
+% This file, macros.tex, sections/*.tex and figures/*.tex are the paper's source; build with build.sh.
 
 \documentclass[sigconf, nonacm]{acmart}
 
@@ -28,8 +27,8 @@
 \renewcommand\vldbdoi{XX.XX/XXX.XX}
 \renewcommand\vldbpages{XXX-XXX}
 % leave empty if no availability url should be set
-% TODO(authors): a public archival repository is required at submission (PVLDB Vol. 20 submission guidelines).
-\renewcommand\vldbavailabilityurl{URL_TO_YOUR_ARTIFACTS}
+% TODO(authors): PVLDB asks for a public archival repository; replace with a Zenodo DOI of a tagged release.
+\renewcommand\vldbavailabilityurl{https://github.com/Ilakiancs/streaming-toolcall}
 
 \begin{document}
 \title{As Early as Possible, and No Earlier: Earliest Emission for Streaming Tool-Call Parsing}
@@ -61,11 +60,12 @@
 \input{sections/07-related}
 \input{sections/08-limitations}
 \input{sections/09-conclusion}
+\input{sections/10-acks}
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{refs}
 
-\input{sections/10-appendix}
+\input{sections/11-appendix}
 
 \end{document}
 \endinput

@@ -1,81 +1,109 @@
-# earlystream: correct-by-construction streaming tool-call parsing
+# As Early as Possible, and No Earlier: Earliest Emission for Streaming Tool-Call Parsing
 
-A streaming parser for LLM tool calls, driven by a spec for each format. It reads the model's output one
-character at a time, so the result cannot depend on how the output was split into chunks. It emits content and
-arguments at the earliest point a stated policy allows, in linear time:
+This repository contains the code, data and paper for a study of streaming tool-call parsing in LLM serving
+engines. A streaming parser can show text that later tokens contradict, or hold text that is already decided. We
+define the optimum, the *earliest* output after each prefix (what every completion of that prefix agrees on),
+characterise which format features make it arbitrarily late for every parser, give a checker that certifies a
+parser earliest prefix by prefix, and build **earlystream**, a parser certified earliest on every prefix of 6,581
+test texts and 1,403 real model outputs. We then measure vLLM 0.34 and SGLang 1.0 against the bound.
 
-* `strict` follows CanIToolCall's recovery contract: a call exists once its own close marker arrives.
-* `eager` commits the name early and streams the arguments, as OpenAI deltas do. A call that ends unfinished or
-  malformed is flagged `complete=False` and never retracted.
+The paper is in [`paper/vldb/`](paper/vldb/) ([PDF](paper/vldb/main.pdf)) and is under submission.
 
-Research prototype, not a release. Results so far are in `notes/prototype.md`.
+## Main results
 
-## Formats
+- **Theory.** Soundness against a parser's own batch result holds by construction, so earliness must be judged
+  against a fixed reference. Bounded lookahead and per-character rendering give delay bounded by the marker
+  length. Five features of current formats (the strict call policy, whitespace trimming, typed values with a string
+  fallback, recovery rules, end-of-stream decisions) force unbounded delay, and memory linear in the payload, on
+  every parser. A typed-value contract without the fallback makes every typed value stream and changes 2 of 1,056
+  real outputs.
+- **Engines.** On real outputs of Qwen3-0.6B, Qwen3.5-0.8B, GLM-4.6V-Flash and DeepSeek V4.1 Flash, vLLM is within
+  0.2 tokens of the bound on average. SGLang shows Qwen3 XML values a mean of 58 tokens late and DeepSeek DSML calls
+  only once they close, and trims whitespace from DSML string values (72 of 290 finished outputs). Both engines
+  report calls the model never finished as finished calls.
+- **Cost.** In vLLM on one H100 at 256 concurrent streams, earlystream raises throughput over vLLM's Hermes parser
+  by 18.5% and 24.4% in two runs.
 
-| spec | models | module |
-|---|---|---|
-| `HERMES` | Qwen3 / Hermes `<tool_call>{json}</tool_call>` | `earlystream/core.py`, `formats.py` |
-| `DEEPSEEK_V3`, `DEEPSEEK_V31` | DeepSeek V3 / R1, V3.1 | `formats.py` |
-| `LLAMA_JSON` | Llama bare JSON (held to end of stream) | `formats.py` |
-| `QWEN3_XML` | Qwen3-Coder / Qwen3.5 `<function=…><parameter=…>` | `earlystream/xml.py` |
-| `GLM` | GLM 4.5 / 4.6 (newline) and 4.7 / 5.x (compact) | `earlystream/tags.py` |
-| `DSML_SPEC` | DeepSeek V3.2 / V4 / V4.1 DSML | `earlystream/tags.py` |
+## Repository layout
+
+| path | contents |
+|---|---|
+| `earlystream/` | the parser (standard library only) and its vLLM tool-parser plugin |
+| `eval/` | the earliness checker, conformance, fuzzing, mutation, delay and memory checks |
+| `bench/` | engine replays, the parser cost head-to-head, and the in-server A/B harness (`bench/server/`) |
+| `heldout/` | generated model outputs with token ids, the scripts that produced them, and their evaluation |
+| `analysis/` | analysis of engine results and the data behind the paper's figures |
+| `results/` | every measured output referenced by the paper |
+| `paper/vldb/` | LaTeX source of the paper (PVLDB template) |
+| `notes/` | research notes, in chronological order |
+
+## Usage
 
 ```python
 from earlystream.formats import QWEN3_XML, make_stream
+
 s = make_stream(QWEN3_XML, generation_prompt, policy='eager', tools=tools)
 for chunk in chunks:
-    delta = s.feed(chunk)     # content, reasoning and per-call name/argument deltas
+    delta = s.feed(chunk)   # content, reasoning, and per-call name and argument deltas
 s.finish()
-s.msg                         # the final message
+message = s.msg
 ```
 
-`earlystream/vllm_plugin.py` wraps it as a vLLM 0.34 tool parser (`--tool-parser-plugin`, format chosen with
-`EARLYSTREAM_FORMAT`).
+Supported formats: Hermes / Qwen3 (`HERMES`), Qwen3 XML (`QWEN3_XML`), DeepSeek V3 and V3.1 (`DEEPSEEK_V3`,
+`DEEPSEEK_V31`), GLM 4.5–5.x (`GLM`), DeepSeek DSML V3.2–V4.1 (`DSML_SPEC`) and Llama 3 JSON (`LLAMA_JSON`), each
+under a `strict` and an `eager` policy. `earlystream/vllm_plugin.py` registers the parser with vLLM 0.34 through
+`--tool-parser-plugin`, with the format chosen by `EARLYSTREAM_FORMAT`.
 
 ## Setup
 
-The package uses only the Python standard library (run with CPython 3.12 and 3.15). The fixtures come from
-[CanIToolCall](https://github.com/redd34/canitoolcall) (Apache-2.0). They are not redistributed here; fetch them
-at the pinned commit:
+The parser and the checks need only CPython 3.12 or later. The reference fixtures are those of
+[CanIToolCall](https://github.com/redd34/canitoolcall) (Apache-2.0), fetched at the pinned commit:
 
 ```sh
 git clone https://github.com/redd34/canitoolcall vendor/canitoolcall
 git -C vendor/canitoolcall checkout 6e43d2b24f021ae9444ef61c1f87dd42e7f599e4
 ```
 
-The vLLM / SGLang comparisons use their wheels unpacked into venvs under `.engines/` (ignored by git), as
-CanIToolCall does.
+Engine comparisons run vLLM 0.34.0 and SGLang 1.0.0 from their wheels in virtual environments under `.engines/`
+(`bench/fetch_engines.sh`).
 
-## Checks
+## Reproducing the paper
 
-```sh
-python3 -I eval/conformance.py strict      # every covered fixture, non-streamed + many chunkings
-python3 -I eval/conformance.py eager
-python3 -I eval/soundness.py strict        # every prefix is below the full parse and the truncated parse
-python3 -I eval/fuzz.py 1000               # Hermes / DeepSeek / Llama ground-truth fuzz
-python3 -I eval/fuzz_xml.py 1500           # Qwen3 XML, properties P1-P5
-python3 -I eval/fuzz_tags.py 1500          # GLM and DSML, properties P1-P6
-python3 -I eval/mutants.py                 # planted bugs must be caught
-python3 -I eval/mutants_xml.py
-python3 -I eval/mutants_tags.py
+| paper | command | output |
+|---|---|---|
+| Table 1, delay of each feature | `python3 -I eval/delay_scaling.py` | `results/delay-scaling.txt` |
+| §3.2, bounded holdback check | `python3 -I eval/holdback_check.py` | `results/holdback-check.txt` |
+| Prop. 3.3, memory witnesses | `python3 -I eval/memory_witness.py` | `results/memory-witness.txt` |
+| Table 2, declared contract | `python3 -I eval/contract_impact.py`, `eval/declared_check.py` | `results/contract-impact.txt` |
+| Table 3, value lengths | `python3 -I eval/typed_lengths.py` | `results/typed-lengths.md` |
+| Table 4, mutants | `python3 -I eval/mutants_earliest.py`, `eval/mutants_declared.py` | `results/mutants-*.txt` |
+| Table 5, certification | `eval/earliest.py strict` and `eager`, `eval/earliest_fuzz.py`, `eval/earliest_heldout.py` | `results/earliest-*.txt` |
+| RQ1, held-out evaluation | `heldout/evaluate.py`, `heldout/triage.py`, `heldout/dsml_reference_check.py` | `heldout/README.md`, `results/dsml-reference-check.txt` |
+| Table 6, Figure 2 | `bench/engines_earliest.py`, then `analysis/engines_earliest.py` and `analysis/delay_distribution.py` | `results/engines-earliest*.md` |
+| Table 7, unfinished calls | `python3 -I heldout/unfinished_calls.py` | `results/heldout-unfinished-calls.txt` |
+| RQ4, parser cost | `bench/h2h.py` | `results/h2h.md` |
+| RQ4, Figure 3 | `bench/server/modal_app.py`, `bench/server/analyze.py` | `results/server-ab-modal*/` |
+
+Scripts that import an engine run with that engine's interpreter (`.engines/venv-vllm/bin/python` or
+`.engines/venv-sglang/bin/python`); each script's docstring gives its exact invocation. The model outputs were
+generated by `heldout/generate.py` (Qwen), `heldout/generate_glm_modal.py` (GLM) and
+`heldout/generate_api_dsml.py` (DeepSeek), from synthetic prompts.
+
+## Third-party material
+
+`paper/vldb/acmart.cls`, `pvldb.sty` and `ACM-Reference-Format.bst` are the unmodified PVLDB template files
+(LaTeX Project Public License). Results derived from the CanIToolCall fixtures are distributed under the terms of
+its Apache-2.0 license. The files in `heldout/` contain outputs of Qwen3-0.6B, Qwen3.5-0.8B, GLM-4.6V-Flash and
+DeepSeek V4.1 Flash; see each model's card for its license.
+
+## Citation
+
+```bibtex
+@misc{puvanendra2026earliest,
+  author = {Ilakian Puvanendra},
+  title  = {As Early as Possible, and No Earlier: Earliest Emission for Streaming Tool-Call Parsing},
+  year   = {2026},
+  note   = {Under submission},
+  url    = {https://github.com/Ilakiancs/streaming-toolcall}
+}
 ```
-
-Current state (2026-12-21): 281/281 fixtures under both policies, 0 fuzz failures, every planted bug caught.
-The rules were written with the fixtures visible. The held-out evaluation on 704 real model outputs is in
-`heldout/README.md`.
-
-## Layout
-
-* `earlystream/`: the parser and the vLLM plugin
-* `eval/`: conformance, soundness, fuzz and mutation checks
-* `bench/`: cost and head-to-head benchmarks (`bench/h2h.py`, `results/h2h.md`), plus the in-server A/B in
-  `bench/server/` (Kaggle notebook, AWS runner and plan)
-* `heldout/`: held-out evaluation on Qwen3-0.6B and Qwen3.5-0.8B outputs
-* `analysis/`: analysis of CanIToolCall's published engine results (data only)
-* `results/`: measured outputs and write-ups
-* `notes/`, `scouting.md`: research notes
-
-## License
-
-Not chosen yet.

@@ -289,7 +289,7 @@ DSML 0.080 s).
 
 ## Gauwin–Niehren–Tison, journal version, read (21 Dec 2026)
 
-The user downloaded the journal preprint (Elsevier, 6 Sep 2010, 52 pp.; the PDF is not in the repo). Read in full.
+We read the journal preprint (Elsevier, 6 Sep 2010, 52 pp.; the PDF is not in the repo) in full.
 What it changed in the paper:
 - Our E(p) is their "sufficient for selection" (Def. 3) with the universal schema; their delay (§4.2) is our
   release − read. Their schemas = grammar-constrained decoding for us (smaller C(p), larger E): new bullet in §3.4.

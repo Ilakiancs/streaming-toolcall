@@ -1,6 +1,6 @@
 # In-server A/B on an H100, run 2 (Modal, 2026-12-21)
 
-**Run.** `serverab-8cb3e11b`, from commit 8aa9cec, using `bench/server/modal_app.py`.
+**Run.** `serverab-8cb3e11b`, from commit 92acfe1, using `bench/server/modal_app.py`.
 - **Same setup as run 1** (`results/server-ab-modal/`): vLLM 0.34.0, Qwen3-0.6B @c1899de fp16, one H100, one server, tool parser chosen per request, synthetic `write_file` workload.
 - **Changes:** 2 cells (128 streams × 2,000 tokens, 256 × 1,000), 4 arms, 3 repeats, shuffled. The new arm is
   `earlystream_v0` (`bench/server/vllm_plugin_v0.py`): the plugin exactly as run in run 1. `earlystream` is the
@@ -11,7 +11,7 @@
 recovered-content hash. The hashes are the same as in run 1 for the 256-stream cell.
 
 **Cost:** **$1.20** from `modal billing report`: H100 $1.0745, memory $0.0641, CPU $0.0474, egress $0.0090. The
-approved cap was $3; the Modal timeout was 2,200 s. The app stopped at 17:13 +0530.
+spending cap was $3; the Modal timeout was 2,200 s. The app stopped at 17:13 +0530.
 
 **Results lost.** The client's fetch of the function's return value (the 88 MB results zip) failed with a gRPC
 `Deadline exceeded` after the app had stopped, so the zip is gone. The harness prints its final report and every
@@ -47,7 +47,7 @@ Per repeat at 256 streams (256,000 tokens ÷ cell wall time, in run order):
   and containers; its direction does not.
 - **The plugin change is not visible in the server.** Parser time is 4% lower (6.28 against 6.54 s), but
   throughput is 2.1% lower. Both earlystream arms climbed across the repeats (16–21% spread), so the two cannot be
-  told apart. The 0.8 µs saved per token on the CPU (`paper/draft.md` §7) is too small to show up here.
+  told apart. The 0.8 µs saved per token on the CPU (paper, §6.5) is too small to show up here.
 - **At 128 streams throughput is equal** for all arms, as in run 1. Mean inter-token latency is 10.7 / 11.4 /
   11.5 / 13.7 ms (passthrough / earlystream / v0 / hermes).
 - **earlystream still keeps only 0.71–0.73 of passthrough** at 256 streams. What closes that gap is not known:

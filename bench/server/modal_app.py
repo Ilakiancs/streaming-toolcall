@@ -3,7 +3,7 @@ plan (serverab_aws.py, built by build.py, sources embedded and hash-checked) and
 
     .engines/venv-modal/bin/modal run bench/server/modal_app.py
 
-Run 2 (2026-12-21, 4 arms incl. earlystream_v0, 128 and 256 streams; approved cap $3): a 2200 s Modal timeout (hard stop, billing ends with it), the harness's
+Run 2 (2026-12-21, 4 arms incl. earlystream_v0, 128 and 256 streams; spending cap $3): a 2200 s Modal timeout (hard stop, billing ends with it), the harness's
 own 1500 s budget for starting new cells, retries=0, one container, and a run-once flag in an ephemeral Dict so that a preempted input that Modal
 reschedules returns at once instead of starting a second billed run. Nothing is deployed and nothing persists.
 """

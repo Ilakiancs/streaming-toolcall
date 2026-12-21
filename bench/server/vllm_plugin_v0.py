@@ -1,4 +1,4 @@
-"""earlystream_v0: the vLLM plugin as run on the H100 on 2026-12-21 (commit 0e5ec5e), kept as a server A/B arm. It
+"""earlystream_v0: the vLLM plugin as run on the H100 on 2026-12-21 (commit 014cc9f), kept as a server A/B arm. It
 builds DeltaFunctionCall, dumps it to a dict and has DeltaToolCall validate it again; earlystream/vllm_plugin.py now
 passes the model. Otherwise identical.
 

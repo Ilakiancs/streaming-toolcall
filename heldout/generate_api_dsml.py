@@ -9,7 +9,7 @@ thinking/chat x 8 samples = 352 outputs, temperature 0.8, top-p 0.95, 448 new to
 
     python3 -I heldout/generate_api_dsml.py <path to encoding.py> [model id] [--probe]
 
-The API key is read from ~/.config/fireworks/api_key (created by the user; never printed). Spend is computed from
+The API key is read from ~/.config/fireworks/api_key (never printed). Spend is computed from
 the returned usage at the published Standard rates and the run stops at MAX_USD.
 """
 import concurrent.futures as cf
