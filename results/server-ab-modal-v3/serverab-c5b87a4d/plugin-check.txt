@@ -1,0 +1,4 @@
+W1221 22:34:53.404000 111 torch/_opaque_base.py:6] torch._opaque_base is deprecated, use torch._custom_class_base instead
+W1221 22:34:53.404000 111 torch/_library/opaque_object.py:288] register_opaque_type is deprecated, use register_custom_class instead
+W1221 22:34:53.405000 111 torch/_library/opaque_object.py:211] typ='value' is deprecated, use typ='constant' instead
+plugin ok {'passthrough': {'calls': 0, 'seconds': 0.0, 'max_s': 0.0, 'over_1ms': 0, 'over_10ms': 0, 'parsers': 0}, 'hermes': {'calls': 0, 'seconds': 0.0, 'max_s': 0.0, 'over_1ms': 0, 'over_10ms': 0, 'parsers': 0}, 'earlystream': {'calls': 0, 'seconds': 0.0, 'max_s': 0.0, 'over_1ms': 0, 'over_10ms': 0, 'parsers': 0}, 'earlystream_v0': {'calls': 0, 'seconds': 0.0, 'max_s': 0.0, 'over_1ms': 0, 'over_10ms': 0, 'parsers': 0}, 'unknown': {'calls': 0, 'seconds': 0.0, 'max_s': 0.0, 'over_1ms': 0, 'over_10ms': 0, 'parsers': 0}, 'pid': 111}

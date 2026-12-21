@@ -1,0 +1,143 @@
+{
+ "name": "serverab-c5b87a4d",
+ "status": "complete",
+ "start": 1797892462.1018841,
+ "vllm": "vllm==0.34.0",
+ "model": "Qwen/Qwen3-0.6B",
+ "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
+ "cells": [
+  [
+   1000,
+   256
+  ]
+ ],
+ "arms": [
+  "passthrough",
+  "hermes",
+  "earlystream"
+ ],
+ "reps": 6,
+ "seed": 20261221,
+ "sources_sha": "015827213786ca1aa829820dd8bc57e0935887e759970cc7a648e4b48d9f8531",
+ "skipped": [],
+ "order": [
+  [
+   0,
+   1000,
+   256,
+   "hermes"
+  ],
+  [
+   0,
+   1000,
+   256,
+   "earlystream"
+  ],
+  [
+   0,
+   1000,
+   256,
+   "passthrough"
+  ],
+  [
+   1,
+   1000,
+   256,
+   "passthrough"
+  ],
+  [
+   1,
+   1000,
+   256,
+   "hermes"
+  ],
+  [
+   1,
+   1000,
+   256,
+   "earlystream"
+  ],
+  [
+   2,
+   1000,
+   256,
+   "hermes"
+  ],
+  [
+   2,
+   1000,
+   256,
+   "passthrough"
+  ],
+  [
+   2,
+   1000,
+   256,
+   "earlystream"
+  ],
+  [
+   3,
+   1000,
+   256,
+   "hermes"
+  ],
+  [
+   3,
+   1000,
+   256,
+   "earlystream"
+  ],
+  [
+   3,
+   1000,
+   256,
+   "passthrough"
+  ],
+  [
+   4,
+   1000,
+   256,
+   "hermes"
+  ],
+  [
+   4,
+   1000,
+   256,
+   "earlystream"
+  ],
+  [
+   4,
+   1000,
+   256,
+   "passthrough"
+  ],
+  [
+   5,
+   1000,
+   256,
+   "earlystream"
+  ],
+  [
+   5,
+   1000,
+   256,
+   "hermes"
+  ],
+  [
+   5,
+   1000,
+   256,
+   "passthrough"
+  ]
+ ],
+ "kv_tokens": 643584,
+ "unknown_arm_stats": {
+  "calls": 0,
+  "seconds": 0.0,
+  "max_s": 0.0,
+  "over_1ms": 0,
+  "over_10ms": 0,
+  "parsers": 6
+ },
+ "end": 1797893100.1820188
+}

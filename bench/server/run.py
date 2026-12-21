@@ -21,6 +21,7 @@ MODEL, SHA = 'Qwen/Qwen3-0.6B', 'c1899de289a04d12100db370d81485cdf75e47ca'
 BASE = 'http://127.0.0.1:8000'
 CELLS = ((2000, 10), (6000, 4), (6000, 10))   # (tokens per tool call, concurrent streams)
 REPS = 2
+WARM = (300, 2)                   # warm-up cell per arm before the first rep (tokens, streams); not recorded
 ARMS = ('passthrough', 'hermes', 'earlystream', 'earlystream_v0')
 TIME_BUDGET_S = 3.0 * 3600         # stop starting new cells after this (Kaggle session limit is 12 h)
 EXPECT_GPU, OUT_DIR, MAX_SEQS = 'T4', '/kaggle/working', 32   # run_aws() overrides these
@@ -271,7 +272,7 @@ def run_ab(base, seed):
         with server(root, py, env, 'ab') as srv:
             status['kv_tokens'] = srv['kv_tokens']
             for arm in ARMS:
-                run_cell(root, srv, arm, 300, 2, 'warm', record=False)
+                run_cell(root, srv, arm, *WARM, 'warm', record=False)
             for rep in range(REPS):
                 grid = list(CELLS); rng.shuffle(grid)
                 for T, S in grid:

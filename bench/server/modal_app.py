@@ -3,7 +3,10 @@ plan (serverab_aws.py, built by build.py, sources embedded and hash-checked) and
 
     .engines/venv-modal/bin/modal run bench/server/modal_app.py
 
-Run 2 (2026-12-21, 4 arms incl. earlystream_v0, 128 and 256 streams; spending cap $3): a 2200 s Modal timeout (hard stop, billing ends with it), the harness's
+Run 3 (2026-12-22, spending cap $4): the contested cell only (256 streams x 1,000 tokens), the three arms of the paper, 6 repeats,
+and a full-size warm-up cell per arm before the first repeat (runs 1 and 2 warmed up with 300 tokens x 2 streams, and
+run 2's earlystream repeats climbed across the run). Run 2 (2026-12-21, 4 arms incl. earlystream_v0, 128 and 256
+streams; spending cap $3) used the settings in the comment below. Both: a 2200 s Modal timeout (hard stop, billing ends with it), the harness's
 own 1500 s budget for starting new cells, retries=0, one container, and a run-once flag in an ephemeral Dict so that a preempted input that Modal
 reschedules returns at once instead of starting a second billed run. Nothing is deployed and nothing persists.
 """
@@ -36,8 +39,11 @@ def run_ab(guard: modal.Dict, sha: str) -> dict:
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     # run 1 (serverab-a7679420) used ((2000, 16), (2000, 64), (2000, 128), (1000, 256)) and a 2 h budget
-    m.CELLS = ((2000, 128), (1000, 256))
-    m.REPS, m.EXPECT_GPU, m.OUT_DIR, m.MAX_SEQS = 3, GPU, '/opt/serverab/out', 256
+    # run 2 (serverab-8cb3e11b) used CELLS ((2000, 128), (1000, 256)), all four arms and REPS 3
+    m.CELLS = ((1000, 256),)
+    m.ARMS = ('passthrough', 'hermes', 'earlystream')
+    m.WARM = (1000, 256)
+    m.REPS, m.EXPECT_GPU, m.OUT_DIR, m.MAX_SEQS = 6, GPU, '/opt/serverab/out', 256
     m.TIME_BUDGET_S = 1500
     Path(m.OUT_DIR).mkdir(parents=True, exist_ok=True)
     err = None
@@ -61,7 +67,7 @@ def run_ab(guard: modal.Dict, sha: str) -> dict:
 @app.local_entrypoint()
 def main():
     assert SCRIPT_SHA, 'run bench/server/build.py first'
-    out = HERE.parents[1] / 'results' / 'server-ab-modal-v2'
+    out = HERE.parents[1] / 'results' / 'server-ab-modal-v3'
     out.mkdir(parents=True, exist_ok=True)
     with modal.Dict.ephemeral() as guard:
         r = run_ab.remote(guard, SCRIPT_SHA)

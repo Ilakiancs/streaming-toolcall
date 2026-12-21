@@ -1,0 +1,4 @@
+tokens   S  arm           reps  tok/s  vs pass  ITL mean  ITL p99  parser s  parser/wall  API cpu s  tokens  lines_ok  content shas
+  1000 256  passthrough      6  18074    1.000    13.3ms   29.3ms      2.30        0.161       14.4  256000  [68]  ['dcf6e0848322ca61']
+  1000 256  hermes           6  10491    0.580    24.1ms   34.6ms     10.33        0.423       25.0  256000  [68]  ['dcf6e0848322ca61']
+  1000 256  earlystream      6  13257    0.733    18.8ms   28.7ms      5.82        0.299       19.5  256000  [68]  ['dcf6e0848322ca61']
