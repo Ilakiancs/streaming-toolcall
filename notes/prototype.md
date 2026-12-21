@@ -102,3 +102,13 @@ by the time half the output is produced; strict and end-of-stream buffering have
   209/281. As before, earlystream's rules were written with these fixtures visible; this is not a held-out result.
 * Not measured: speed against vLLM's GLM/DSML parsers (ParserEngine adapters `glm47`, `deepseek_v41`). They need
   the GLM-4.7 and DeepSeek-V4.1 tokenizers, which are not cached here.
+
+## Update (2026-12-21): H100 server A/B (Modal)
+
+* `results/server-ab-modal/README.md`: vLLM 0.34.0, Qwen3-0.6B, one H100, 16–256 streams, 3 repeats, identical
+  output in every arm. At 256 streams Hermes keeps 0.620× of passthrough throughput and earlystream 0.735×
+  (+18.5% tok/s over Hermes; repeat spread ≤2.6%). At 64–128 streams throughput is equal but mean ITL is 6.2 / 6.8 /
+  8.5 ms and 11.0 / 12.6 / 16.5 ms (passthrough / earlystream / Hermes). Parser cost above vLLM's floor is 2.0–2.7×
+  lower than Hermes. Billed $1.29.
+* This is the first end-to-end throughput effect. It holds only against vLLM's older Hermes parser and only at high
+  concurrency with a tiny model. The plugin wrapper probably accounts for much of earlystream's remaining 26%.
