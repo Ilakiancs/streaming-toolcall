@@ -529,7 +529,8 @@ The fixture findings carry over to real outputs:
 - **SGLang** holds XML values whole: a value appears a mean of 58 tokens after the reference shows it.
 - **vLLM** is within a token of the bound on average.
 - **No unsound events.** Neither engine showed a wrong name or value text that it later contradicted.
-- **Disagreements.** The 14 XML calls that neither engine gets right are the held-out disagreements triaged in §5.3.
+- **Disagreements.** Each engine gets 14 XML calls wrong, 12 of them the same. All 15 outputs involved are among the
+  held-out disagreements triaged in §5.3.
 
 ## 7 Does it matter end to end?
 
