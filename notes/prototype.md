@@ -195,3 +195,20 @@ decisive text arrives:
 So the unbounded delays come from two features of the semantics, not from the parsers: decisions that depend on end
 of stream (whole-output formats), and recovery rules that reinterpret already-read text (rule 1). Without them, delay
 is bounded by marker holdback.
+
+**Random inputs** (`eval/earliest_fuzz.py`: fuzz-generator texts, a third with one random corruption). On corrupted
+texts the checker found three more lateness classes, all on malformed output, all fixed:
+1. Llama: a whole-JSON part that is no longer a JSON prefix (`{,`, `{"name": a`) is content at once. This uses
+   `earlystream/jsonprefix.py`, an incremental JSON-prefix automaton.
+2. GLM/DSML recovery: once a value-open appears in the text held after a recovery marker, the value ended at the
+   marker. This is decided there, not at the next value close.
+3. Typed values (GLM, DSML, Qwen3 XML) that no continuation can coerce any more fall back to the raw string, and are
+   streamed as strings from that point (`TypedViable`). A value suspended at a recovery marker is a string if both
+   outcomes are strings.
+`eval/jsonprefix_check.py` checks the two safety properties the fixes rely on (50,000 cases, 0 failures): the
+automaton accepts every prefix of valid JSON and agrees with json.loads on whole texts, and a typed value it rejects
+coerces to its raw text under every continuation tried. It caught one unsound rejection (a lone `+` for `number`,
+since `+0` coerces), fixed. Two more gaps in the continuation bank were filled: markers that DSML builds once a
+block opens, and continuations that close nested JSON and add a call body. Seed 777, 300 texts per format: 0
+candidates in every format and policy (about 430k prefixes per policy). Speed at 64 KB is unchanged (GLM 0.081 s,
+DSML 0.080 s).

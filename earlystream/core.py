@@ -18,6 +18,8 @@ amortised (plus marker-length terms), so a stream costs time linear in its lengt
 from __future__ import annotations
 
 import json
+
+from .jsonprefix import JsonPrefix
 from dataclasses import dataclass, field
 
 WS = ' \t\r\n'
@@ -512,9 +514,11 @@ class Stream:
     # The output (after an optional prefix) is calls only if every top-level ';'-separated part is a JSON object
     # with a string "name" and an object "parameters"/"arguments"; otherwise all of it is content. Content is
     # decided, and streamed from then on, as soon as no completion can make every part a call: a part that does
-    # not start with '{', a closed part that is not a call, or anything but whitespace or ';' after a closed part.
+    # not start with '{', a part that is no longer a JSON prefix, a closed part that is not a call, or anything but
+    # whitespace or ';' after a closed part.
     def _whole_reset(self):
         self.w_phase, self.w_depth, self.w_str, self.w_esc, self.w_part, self.w_closed = 'lead', 0, False, False, [], False
+        self.w_json = None
         self._whole_lead()
 
     def _whole_lead(self):
@@ -546,7 +550,10 @@ class Stream:
                 return False
             if c != '{':
                 return self._whole_to_text()
+            self.w_json = JsonPrefix()
         self.w_part.append(c)
+        if not self.w_json.feed(c):                  # no continuation makes this part valid JSON: content
+            return self._whole_to_text()
         if self.w_str:
             if self.w_esc: self.w_esc = False
             elif c == '\\': self.w_esc = True

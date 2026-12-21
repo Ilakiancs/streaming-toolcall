@@ -13,9 +13,10 @@ MUTANTS = {
     'no recovery (value ends only at its own close)': (
         "self.VTERMS = [self.VAL_CLOSE, self.CALL_CLOSE, self.PARAM_OPEN] if", "self.VTERMS = [self.VAL_CLOSE] if"),
     'recovery marker ends the value at once': (
-        "            if hit:\n                self.vhold = ''\n                self.susp = (hit, [])\n                return",
-        "            if hit:\n                self.vhold = ''\n                self.susp = (hit, [])\n                return self._recover()"),
-    'value whitespace stripped': ("        raw = ''.join(self.raw)\n", "        raw = ''.join(self.raw).strip()\n"),
+        "                self.susp = (hit, [])\n",
+        "                self.susp = (hit, [])\n                return self._recover()\n"),
+    'value whitespace stripped': ("        raw = ''.join(self.raw)\n        if self.vmode == 'typed' and self.types",
+                                  "        raw = ''.join(self.raw).strip()\n        if self.vmode == 'typed' and self.types"),
     'string|null streamed before null is ruled out': (
         "            if any(n.startswith(self.pend) for n in ('null', 'None')):\n                return", "            if False:\n                return"),
     'DSML string attribute ignored': ("            self.vmode = 'str' if is_string else 'typed'",

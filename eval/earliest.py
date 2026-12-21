@@ -110,6 +110,34 @@ def _init(index):
     SPLICE.update(index)
 
 
+def json_closers(p, starts=8):
+    """For the last few '{' in p from which p is still a JSON prefix: a continuation that completes the value, with
+    "name" and "parameters" added to the top-level object (json.loads keeps the last of duplicate keys)."""
+    from earlystream.jsonprefix import JsonPrefix
+    pos = [i for i in range(len(p) - 1, max(-1, len(p) - 4000), -1) if p[i] == '{'][:starts]
+    for i in pos:
+        j = JsonPrefix()
+        if not j.feed(p[i:]) or j.done: continue
+        out, st = [], j.state
+        if st == 'esc': out.append('n'); st = 'str'
+        if st == 'uhex': out.append('0' * (4 - j.uhex)); st = 'str'
+        if st == 'str':
+            out.append('"'); st = 'colon' if j._key else 'comma_or_end'
+        if st == 'lit': out.append(next(l for l in ('true', 'false', 'null') if l.startswith(j.lit))[len(j.lit):]); st = 'comma_or_end'
+        if st == 'num': out.append('' if j.num[-1:].isdigit() else '0'); st = 'comma_or_end'
+        if st == 'colon': out.append(': 1'); st = 'comma_or_end'
+        if st == 'value': out.append('1'); st = 'comma_or_end'
+        if st == 'key': out.append('"k": 1'); st = 'comma_or_end'
+        for d in range(len(j.stack) - 1, -1, -1):
+            c = j.stack[d]
+            if d == 0:
+                out.append(('' if st == 'key_or_end' else ', ') + '"name": "f", "parameters": {}}')
+            else:
+                out.append('}' if c == '{' else ']')
+            st = 'comma_or_end'
+        yield ''.join(out)
+
+
 def bank(p, rest, marks, name=None):
     yield ''
     yield rest
@@ -125,6 +153,8 @@ def bank(p, rest, marks, name=None):
     for pre in JSON_PRE:                   # finish the current JSON key or value, then a call body
         for body in JSON_BODY:
             yield pre + body
+    for c in json_closers(p):              # complete open JSON structures, adding a call body at the top level
+        yield c
     for k in (8, 4, 2, 1):                 # real continuations from other fixtures at the same context
         for r in SPLICE.get(name, {}).get(p[-k:], ()):
             yield r
@@ -136,7 +166,8 @@ def check(args):
     x, gp, tools = fx['raw_output'], gen_prompt(fx), fx.get('tools')
     s = make_stream(spec, gp, policy, tools)
     r = REF(spec, gp, policy, tools) if REF else s      # E(p) is computed with the reference semantics
-    marks = markers(spec, s)
+    full = make_stream(spec, gp, policy, tools); full.feed(x)     # some formats build markers once a block opens
+    marks = sorted(set(markers(spec, s)) | set(markers(spec, full)))
     n = late = unsound = 0
     cand = []
     for i, ch in enumerate(x):

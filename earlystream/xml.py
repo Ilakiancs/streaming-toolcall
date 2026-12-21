@@ -24,6 +24,7 @@ import json
 from dataclasses import dataclass
 
 from .core import WS, _Builder, _Region, Message
+from .jsonprefix import TypedViable
 
 PARAM_OPEN, FUNC_OPEN, FUNC_CLOSE, PARAM_CLOSE = '<parameter=', '<function=', '</function>', '</parameter>'
 TERMINATORS = [a + PARAM_CLOSE + b + c for a in ('', '\n') for b in ('', '\n') for c in (PARAM_OPEN, FUNC_CLOSE)] \
@@ -263,6 +264,7 @@ class XmlStream:
         self.key = key
         self.vmode = value_mode(schema_types(self.props.get(key)))
         self.raw = []                        # released value characters
+        self.tv = TypedViable(schema_types(self.props.get(key))) if self.vmode == 'typed' else None
         self.vstarted = False                # first character seen (one leading newline is markup)
         self.pend = ''                       # strnull: text held while it could still be null
         self.decided = False
@@ -290,7 +292,14 @@ class XmlStream:
 
     def _value_release(self, c: str):
         self.raw.append(c)
-        if self.call_idx is None or self.vmode == 'typed':
+        if self.vmode == 'typed':
+            if self.tv.feed(c) or self.call_idx is None:
+                return
+            # no continuation can coerce it any more: coerce returns the raw text, so it streams as a string
+            self.vmode, self.decided = 'str', True
+            self.b.add_args(self.call_idx, '"' + esc(''.join(self.raw)))
+            return
+        if self.call_idx is None:
             return
         if self.vmode == 'strnull' and not self.decided:
             self.pend += c

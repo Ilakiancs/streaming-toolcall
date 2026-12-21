@@ -29,6 +29,7 @@ from dataclasses import dataclass
 
 from .core import WS, _Builder, _Region, Message
 from .xml import coerce, esc, schema_types, value_mode
+from .jsonprefix import TypedViable, typed_viable
 
 DSML = '｜DSML｜'
 DSML_BLOCKS = {'<' + DSML + 'function_calls>': ('<' + DSML, 'function_calls'),
@@ -313,6 +314,7 @@ class TagStream:
             self.types = {'string'} if is_string else {'object', 'array', 'number', 'integer', 'boolean', 'null'}
             self.vmode = 'str' if is_string else 'typed'
         self.raw = []
+        self.tv = TypedViable(self.types) if self.vmode == 'typed' else None
         self.vhold = ''
         self.susp = None              # text held after a recovery marker: (marker, [chars])
         self.pend = ''
@@ -326,6 +328,8 @@ class TagStream:
         if self.susp is not None:
             marker, held = self.susp
             held.append(ch)
+            if ''.join(held[-len(self.VAL_OPEN):]) == self.VAL_OPEN:
+                return self._recover()                     # a value opened after the marker: the value ended there
             if ''.join(held[-len(self.VAL_CLOSE):]) == self.VAL_CLOSE:
                 text = ''.join(held[:-len(self.VAL_CLOSE)])
                 if self.VAL_OPEN in text:                  # the close belongs to a later parameter
@@ -344,11 +348,29 @@ class TagStream:
             if hit:
                 self.vhold = ''
                 self.susp = (hit, [])
+                if self.call_idx is not None and not self.decided:
+                    self._decide_at_suspension(hit)
                 return
             if any(t.startswith(self.vhold) for t in self.VTERMS):
                 return
             c, self.vhold = self.vhold[0], self.vhold[1:]
             self._value_release(c)
+
+    def _decide_at_suspension(self, marker):
+        """The value either ends here (recovery: raw so far) or goes on with the marker as text (raw + marker + ...).
+        If both are strings, the string is decided now."""
+        raw = ''.join(self.raw)
+        if self.vmode == 'str':
+            self.decided = True
+            self.b.add_args(self.call_idx, '"')
+        elif self.vmode == 'strnull':
+            if self.pend not in ('null', 'None'):        # 'nu' + marker cannot become null either
+                self.decided = True
+                self.b.add_args(self.call_idx, '"' + esc(self.pend))
+        elif self.vmode == 'typed':
+            if isinstance(coerce(raw, self.types), str) and not typed_viable(raw + marker, self.types):
+                self.vmode, self.decided = 'str', True
+                self.b.add_args(self.call_idx, '"' + esc(raw))
 
     def _recover(self, extra=''):
         """End the value at the held recovery marker and re-read everything after it as markup."""
@@ -367,7 +389,15 @@ class TagStream:
 
     def _value_release(self, c: str):
         self.raw.append(c)
-        if self.call_idx is None or self.vmode == 'typed':
+        if self.vmode == 'typed':
+            if self.tv.feed(c) or self.call_idx is None:
+                return
+            # no continuation can coerce it any more: the value is its raw text (coerce falls back to it), so it
+            # streams as a string from here on
+            self.vmode, self.decided = 'str', True
+            self.b.add_args(self.call_idx, '"' + esc(''.join(self.raw)))
+            return
+        if self.call_idx is None:
             return
         if self.vmode == 'strnull' and not self.decided:
             self.pend += c

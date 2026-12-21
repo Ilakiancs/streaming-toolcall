@@ -20,13 +20,13 @@ arguments parse to the expected object. delay = engine − reference, in tokens.
 | engine | format | calls correct | name delay med / max | value chars | value delay mean / p90 / max | chars late | chars early |
 |---|---|---|---|---|---|---|---|
 | vLLM | Hermes | 43/44 | 0 / 0 | 4,600 | 0.0 / 0 / 1 | 1 | 0 |
-| vLLM | Qwen3 XML | 54/57 | 0 / 2 | 4,686 | 0.0 / 0 / 11 | 24 | 0 |
+| vLLM | Qwen3 XML | 54/57 | 0 / 2 | 4,686 | 0.0 / 0 / 11 | 33 | 0 |
 | vLLM | DeepSeek V3 | 16/16 | 0 / 0 | 302 | 0.0 / 0 / 1 | 6 | 0 |
 | vLLM | DeepSeek V3.1 | 10/11 | 0 / 0 | 141 | 0 / 0 / 0 | 0 | 0 |
 | vLLM | GLM | 51/54 | 0 / 1 | 3,477 | 0.1 / 0 / 7 | 58 | 0 |
 | vLLM | DSML | 51/52 | 0 / 0 | 3,304 | 1.8 / 0 / 46 | 268 | 0 |
 | SGLang | Hermes | 37/44 | 0 / 0 | 4,592 | 1.1 / 1 / 7 | **4,592 (all)** | 0 |
-| SGLang | Qwen3 XML | 55/57 | 0 / 0 | 4,699 | **671 / 1,435 / 1,609** | 4,615 | 71 |
+| SGLang | Qwen3 XML | 55/57 | 0 / 0 | 4,699 | **671 / 1,435 / 1,609** | 4,624 | 62 |
 | SGLang | DeepSeek V3 | 16/16 | **20 / 85** | 302 | 20.2 / 60 / 77 | 302 (all) | 0 |
 | SGLang | DeepSeek V3.1 | 11/11 | 0 / 0 | 199 | 0.0 / 0 / 1 | 1 | 0 |
 | SGLang | GLM | 50/54 | 0 / 1 | 3,477 | −0.2 / 0 / 1 | 69 | 58 |
