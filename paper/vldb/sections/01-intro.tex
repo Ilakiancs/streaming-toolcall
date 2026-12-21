@@ -58,11 +58,11 @@ that the format forces on every parser, and delay that a particular implementati
 \item \emph{earlystream, a parser at the bound} (\S\ref{sec:parser}), certified earliest on every prefix of the
   281 CanIToolCall fixtures, 6,300 random and corrupted texts, and 1,403 real outputs of four models, in both
   policies. It returns the same calls as DeepSeek's own reference decoder on all 290 finished DeepSeek outputs.
-\item \emph{A measurement of vLLM~0.34 and SGLang~1.0 against the bound} (\S\ref{sec:engines}), token by token on
+\item \emph{A measurement of vLLM~0.34 and SGLang~1.0 against the bound} (\S\ref{sec:rq2}, \S\ref{sec:rq3}), token by token on
   fixtures and on real outputs of four models. vLLM is within 0.2 tokens of the bound on average; SGLang shows
   Qwen3-XML values a mean of 58 tokens late and DeepSeek calls only once they close. Both engines report calls the
   model never finished as finished calls, and SGLang trims whitespace from DeepSeek string values, changing 72 of
-  290 finished outputs. End to end (\S\ref{sec:e2e}), the earliest parser raises throughput over vLLM's Hermes
+  290 finished outputs. End to end (\S\ref{sec:rq4}), the earliest parser raises throughput over vLLM's Hermes
   parser by 18.5\% and 24.4\% in two H100 runs at 256 concurrent streams.
 \end{itemize}
 

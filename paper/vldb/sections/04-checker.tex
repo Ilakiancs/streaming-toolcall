@@ -1,115 +1,99 @@
-\section{Certifying earliestness}\label{sec:checker}
+\section{Certifying Earliestness}\label{sec:checker}
 
-\subsection{The checker}
+Definition~\ref{def:earliest} quantifies over infinitely many completions, so $\Earl(p)$ cannot be computed by
+enumeration. This section gives a checker that certifies $S(p) = \Earl(p)$ prefix by prefix, shows that it detects
+lateness that is planted on purpose, and lists the inputs on which it has certified our parser.
 
-E(p) quantifies over infinitely many completions. The checker (\texttt{eval/\allowbreak{}earliest.\allowbreak{}py}) evaluates M on a finite bank
-B(p) of completions and computes glb\_B(p). Since B(p) \ensuremath{\subseteq} C(p), glb\_B(p) \ensuremath{\sqsupseteq} E(p). Hence:
+\subsection{Witness banks}\label{sec:bank}
 
-\begin{itemize}
-\item
-  if S(p) = glb\_B(p), then S(p) \ensuremath{\sqsupseteq} E(p), and S is \emph{proved} not late at p.~The bank holds witnesses that disagree
-  right after S(p). Together with Proposition 1 (S(p) \ensuremath{\sqsubseteq} E(p) against its own semantics), S(p) = E(p);
-\item
-  if S(p) \ensuremath{\sqsubset} glb\_B(p), it is a \emph{candidate} lateness: either S is late, or the bank lacks a witness. Every candidate
-  is explained by hand.
-\end{itemize}
+The checker evaluates $\M$ on a finite \emph{bank} $\Bank(p) \subseteq \Cont(p)$ of completions and computes
+$\Earl_B(p) = \glb\{\M(p \cat c) : c \in \Bank(p)\}$. A glb over fewer messages can only be larger, so
+$\Earl(p) \pre \Earl_B(p)$. Combined with soundness, this gives a certificate.
 
-The certificates in §4.3 are against the parser's own batch semantics. Conformance (§5.3) is what ties that
-semantics to the CanIToolCall contract. The mutants (§4.2) use the unmodified parser as a fixed reference, as §2.3
-requires.
+\begin{proposition}\label{prop:certificate}
+If $S$ is sound and $S(p) = \Earl_B(p)$, then $S(p) = \Earl(p)$.
+\end{proposition}
 
-The bank holds:
+\begin{proof}
+$S(p) \pre \Earl(p)$ by soundness, and $\Earl(p) \pre \Earl_B(p) = S(p)$.
+\end{proof}
 
-\begin{itemize}
-\item
-  the empty completion (end of stream) and the true remainder;
-\item
-  single characters;
-\item
-  every marker of the format, including those a format builds at run time;
-\item
-  completions of a marker that p ends inside;
-\item
-  closer sequences before markers;
-\item
-  JSON call bodies, and closers that complete any open JSON structure and add \texttt{"name"}/\texttt{"parameters"} at the top
-  level, alone or followed by a marker (a typed tag value that holds JSON);
-\item
-  real continuations spliced from other texts of the same format at the same 1--8 character context.
-\end{itemize}
+The completions in the bank are witnesses: two of them disagree right after $S(p)$ in every field that $S$ holds.
+If instead $S(p) \spre \Earl_B(p)$, the prefix is a \emph{candidate}: either $S$ is late, or the bank lacks a
+witness. The checker never certifies a late parser, since a late $S(p)$ is strictly below $\Earl(p)$ and hence below
+$\Earl_B(p)$; it can only fail to certify an earliest one, and every candidate is explained by hand.
 
-Candidates that turned out to be bank gaps were fixed by adding witnesses, never by changing what counts as late.
-The last one came from the seed-4242 run. A GLM parameter typed \texttt{object} held
-\texttt{\{"üü":\allowbreak{}~\allowbreak{}1,\allowbreak{}~\allowbreak{}"":\allowbreak{}~\allowbreak{}1,\allowbreak{}~\allowbreak{}"kkarg\_\allowbreak{}value\textgreater{}\allowbreak{}\allowbreak{}\textless{}/\allowbreak{}tool\_\allowbreak{}call\textgreater{}\allowbreak{}}. The parser showed only \texttt{"p1":\allowbreak{}}, because \texttt{":\allowbreak{}~\allowbreak{}1\}\allowbreak{}\textless{}/\allowbreak{}arg\_\allowbreak{}value\textgreater{}\allowbreak{}\allowbreak{}\textless{}/\allowbreak{}tool\_\allowbreak{}call\textgreater{}\allowbreak{}}
-still makes the value an object, but the bank had no JSON closer followed by a marker. Once that witness was added,
-the text and the whole run were 0.
+For our parser, soundness comes from Proposition~\ref{prop:free} with the parser's own batch semantics as $\M$, and
+conformance (\S\ref{sec:rq1}) ties that semantics to the CanIToolCall contract. The bank holds, for a prefix of a
+text in a given format: the empty completion and the text's true remainder; every single character; every marker of
+the format, including those built at run time from the tool names; the completions of any marker that $p$ ends
+inside, and closer sequences before each marker; JSON bodies of calls, and closers that complete every open JSON
+structure, alone or followed by a marker; and real continuations spliced from other texts of the same format at the
+same one- to eight-character context. Candidates that turned out to be gaps in the bank were fixed by adding
+witnesses, never by changing what counts as late. The last such gap was a GLM value of type \code{object} cut inside
+a key that itself contained \code{arg_value>}: the bank had no JSON closer followed by a marker, so it could not show
+that the value might still become an object.
 
-\subsection{Validation}
+\subsection{Does the checker find lateness?}\label{sec:mutants}
 
-\begin{itemize}
-\item
-  \textbf{Planted lateness.} A wrapper that hides the last content character of the streamed message: 1,407 late prefixes
-  reported, all correctly attributed.
-\item
-  \textbf{Mutants} (\texttt{eval/\allowbreak{}mutants\_\allowbreak{}earliest.\allowbreak{}py}, reference = unmodified parser, \texttt{results/\allowbreak{}mutants-{}earliest.\allowbreak{}txt}). Each
-  mutant is a one-line change to one of the three parser modules. The late ones keep the batch result on (almost)
-  every fixture text but stream later; the early ones show text that a later character can contradict. All 8 are
-  caught, in every policy where they apply:
-
-  \begin{table*}[t]
-  \centering\small
-  \caption{One-line mutants of the parser, checked against the unmodified parser: all 8 are caught.}
-  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
-  \toprule
-  mutant & kind & policies & batch result unchanged & late prefixes & unsound prefixes \\
-  \midrule
-  content holds one extra char & late & both & 112/112 & 1,255 & 0 \\
-  whitespace waits for a held marker & late & both & 112/112 & 13 & 0 \\
-  whole-JSON content waits for the end & late & both & 112/112 & 14 & 0 \\
-  eager arguments wait for a string char & late & eager & 110/112 & 946 & 0 \\
-  XML value holds one extra char & late & eager & 57/58 & 4,554 & 0 \\
-  GLM/DSML value holds one extra char & late & eager & 108/111 & 6,664 & 0 \\
-  trailing whitespace emitted early & early & both & 91/112 & 0 & 2,300 \\
-  no content marker holdback & early & both & 32/112 & 0 & 14,244 \\
-  \bottomrule
-  \end{tabularx}
-  \end{table*}
-
-  The three eager-only mutants hold argument text that strict mode never streams, so in strict they change nothing.
-  The early mutants are caught only because the reference is the unmodified parser: against their own semantics
-  they would be sound by Proposition 1.
-\item
-  \textbf{Declared-contract mutants} (\texttt{eval/\allowbreak{}mutants\_\allowbreak{}declared.\allowbreak{}py}, \texttt{results/\allowbreak{}mutants-{}declared.\allowbreak{}txt}, eager, 169 fixtures and
-  300 random texts). ``Numbers wait for the close'' is 5,400 prefixes late, and ``literals wait for the close'' 2,271;
-  the unmodified lexer is 0.
-
-  \begin{itemize}
-    \item
-    Both are reported unsound at a few prefixes too: when a held value turns out bad they drop it and append later
-    arguments after the gap.
-  \item
-    The first run checked them against their own semantics and found nothing. In eager mode a cut-off stream keeps
-    only what the parser showed, so by Proposition 1 a mutant is never late against itself. With an independent
-    copy of the unmodified parser as the reference, both are caught. This is §2.3's trap, met again in practice.
-  \end{itemize}
-\end{itemize}
-
-\subsection{Coverage}
-
-Table 5 lists every input set the checker has certified, in both policies.
+A checker that certifies everything is useless, so we planted lateness and early emission. A wrapper that hides the
+last content character of the stream is reported late at 1,407 prefixes, all attributed to the right field. We then
+wrote eight one-line mutants of the parser (Table~\ref{tab:mutants}). The late mutants keep the batch result on
+almost every fixture but stream later; the early ones show text that a later character can contradict. All eight
+are caught, in every policy where they apply. Three eager-only mutants hold argument text that the strict policy
+never streams, so under strict they change nothing.
 
 \begin{table}[t]
-\centering\small
-\caption{Inputs certified by the checker.}
-\begin{tabularx}{\columnwidth}{>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\caption{One-line mutants of the parser, checked on the fixtures against the unmodified parser.}
+\label{tab:mutants}
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}X l r r r@{}}
 \toprule
-input set & texts & prefixes per policy & candidates, strict / eager \\
+mutant & policy & \makecell[r]{batch\\same} & late & unsound \\
 \midrule
-CanIToolCall fixtures (17 Dec snapshot) & 281 & 63,162 & 0 / 0 \\
-random texts, seed 777, \ensuremath{\tfrac{1}{3}} corrupted & 2,100 & \textasciitilde430,000 & 0 / 0 \\
-random texts, seed 4242, \ensuremath{\tfrac{1}{3}} corrupted & 4,200 & 868,624 & 0 / 0 \\
-declared contract: tag-format fixtures & 169 & 41,877 & 0 / 0 \\
-declared contract: random tag-format texts, seed 4242 & 1,800 & 410,442 & 0 / 0 \\
+content holds one extra char & both & 112/112 & 1,255 & 0 \\
+whitespace waits for a held marker & both & 112/112 & 13 & 0 \\
+whole-JSON content waits for the end & both & 112/112 & 14 & 0 \\
+eager arguments wait for a string char & eager & 110/112 & 946 & 0 \\
+XML value holds one extra char & eager & 57/58 & 4,554 & 0 \\
+GLM/DSML value holds one extra char & eager & 108/111 & 6,664 & 0 \\
+trailing whitespace shown early & both & 91/112 & 0 & 2,300 \\
+no holdback of marker prefixes & both & 32/112 & 0 & 14,244 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The reference matters. The mutants are caught only because they are checked against the unmodified parser; against
+their own semantics they are sound by Proposition~\ref{prop:free}. We learned this the hard way with two mutants of
+the declared contract, ``numbers wait for the close'' and ``literals wait for the close''. Our first run checked
+them against their own semantics and found nothing, because under the eager policy a cut stream keeps only what the
+parser has shown, so a mutant is never late against itself. With an independent copy of the unmodified parser as the
+reference, they are late at 5,400 and 2,271 prefixes; the unmodified lexer is late at none.
+
+\subsection{Coverage}\label{sec:coverage}
+
+Table~\ref{tab:coverage} lists the inputs on which the checker has certified our parser earliest in both policies,
+with no candidate left. Besides the CanIToolCall fixtures, it covers random texts generated from each format's
+grammar, a third of them corrupted by deleting, duplicating or swapping fragments, and every prefix of the 1,403 real
+model outputs of \S\ref{sec:eval}.
+
+\begin{table}[t]
+\caption{Inputs on which the parser is certified earliest, in both policies; every set has 0 candidates.}
+\label{tab:coverage}
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}X r r@{}}
+\toprule
+input set & texts & prefixes per policy \\
+\midrule
+CanIToolCall fixtures & 281 & 63,162 \\
+random texts, seed 777, \nicefrac{1}{3} corrupted & 2,100 & $\approx$430,000 \\
+random texts, seed 4242, \nicefrac{1}{3} corrupted & 4,200 & 868,624 \\
+Qwen3-0.6B and Qwen3.5-0.8B outputs & 699 & 265,328 \\
+GLM-4.6V-Flash outputs & 352 & 152,177 \\
+DeepSeek V4.1 Flash outputs & 352 & 203,108 \\
+\midrule
+declared contract: tag-format fixtures & 169 & 41,877 \\
+declared contract: random tag-format texts & 1,800 & 410,442 \\
 \bottomrule
 \end{tabularx}
 \end{table}

@@ -204,7 +204,7 @@ Under the \emph{declared} contract, the declared type alone decides how a tag-fo
 declared types exclude \code{string} is read as JSON of one of those types; anything else makes the call malformed,
 so the strict policy drops it and the eager policy flags it incomplete. Such a value never becomes a string.
 
-Real models do not write strict JSON. In the held-out outputs of \S\ref{sec:engines}, Qwen3.5-0.8B writes
+Real models do not write strict JSON. In the generated outputs of \S\ref{sec:setup}, Qwen3.5-0.8B writes
 \code{True}, \code{False}, and minutes as \code{00}, so the contract accepts the same spellings as CanIToolCall's
 coercion: \code{True}/\code{False}/\code{None} and their lower-case JSON forms, and numbers with a leading \code{+} or
 leading zeros, \code{.5} and \code{1.}. Each is rendered as canonical JSON (\code{00} becomes \code{0}, \code{.5}

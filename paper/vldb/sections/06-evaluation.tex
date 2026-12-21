@@ -1,0 +1,190 @@
+\section{Evaluation}\label{sec:eval}
+
+The theory says what the best possible streaming parser shows; this section measures how far practice is from it.
+We ask four questions.
+\begin{description}
+\item[RQ1] Is \es{} correct and earliest, on texts and models it was not designed on?
+\item[RQ2] How far from the bound are the parsers of production serving engines?
+\item[RQ3] What do engines report for calls that the model never finished?
+\item[RQ4] What does parsing at the bound cost, or save, in a serving engine?
+\end{description}
+
+\subsection{Setup}\label{sec:setup}
+
+\para{Inputs.} The CanIToolCall fixtures~\cite{canitoolcall} (snapshot of 17 Dec 2026) give 281 model outputs in
+seven formats, each with its expected message, many of them adversarial: calls cut by the token limit, markup inside
+values, malformed JSON. To test on text that no one designed, we generated outputs from four open models after the
+parser was frozen: Qwen3-0.6B (Hermes) and Qwen3.5-0.8B (Qwen3 XML), run locally with Transformers;
+GLM-4.6V-Flash (GLM), on one cloud GPU; and DeepSeek V4.1 Flash (DSML), from a hosted endpoint. Each model answers
+the same 22 synthetic prompts over 7 tools with typed parameters, with reasoning on and off and eight samples each,
+at temperature 0.8, top-p 0.95 and at most 448 new tokens, so that some outputs are cut: 352 outputs per model. For DeepSeek, the prompt is rendered with DeepSeek's own encoder and sent as token ids, and the returned
+token ids are decoded with the pinned tokenizer; the endpoint's text equals the decoded ids for all 352 outputs.
+Tool parsers see the text after the reasoning, as engines split it; five Qwen outputs never close their reasoning,
+which leaves 1,403 outputs.
+
+\para{Engines.} vLLM~0.34.0, through its serving path (\code{ParserManager} to \code{parse_delta}), and
+SGLang~1.0.0, through \code{FunctionCallParser.parse_stream_chunk}. Every input is tokenized once, with the model's
+own token ids for generated outputs and each format's pinned tokenizer for fixtures, and replayed one token per
+delta, identically for every engine. Llama fixtures are skipped, since no tokenizer is pinned for them.
+
+\para{Reference and metrics.} The reference is \es{} under the eager policy, certified earliest at every character
+prefix of all these inputs (Table~\ref{tab:coverage}), so at each token boundary it shows exactly $\Earl$. For each
+expected call that an engine gets right, we record the token at which the full name is first visible and the token
+at which each decoded character of the string values is first visible. The \emph{delay} of an event is the engine's
+token minus the reference's; a negative delay is a \emph{premature} event, shown before any parser could know it.
+We also record \emph{unsound} events: a partial or wrong name, or value text that later tokens contradict.
+
+\subsection{RQ1: Is earlystream correct and earliest?}\label{sec:rq1}
+
+\es{} passes all 281 CanIToolCall fixtures in both policies; vLLM and SGLang each pass 209 of them with their own
+parsers. Over all 63,162 fixture prefixes the stream equals the batch result, deltas only append, and no prefix is
+unsound. It is certified earliest on every input of Table~\ref{tab:coverage}, which includes every prefix of the
+1,403 generated outputs, and has no self-consistency failure on them in either policy.
+
+Where \es{} and an engine return different calls for a finished output, we read every case. On the Qwen outputs there
+are 91 disagreements: 60 are engine errors, chiefly vLLM's Hermes parser dropping every call when one is malformed and
+both engines returning calls the model never finished; 14 are judgment calls, such as \code{None} for a string-or-null
+value; 14 involve call markup inside a value, which the format cannot disambiguate; and in 3 \es{} is weaker, since the
+model stopped inside a value with no close tags, SGLang recovers the value and \es{} rejects the call. On GLM, 32 outputs
+disagree: 28 calls the model never finished (RQ3), 2 values left open before \code{</tool_call>}, which \es{} closes as
+recovery rule~1 says while both engines drop the argument, and 2 judgment calls.
+
+DeepSeek publishes a reference decoder with its encoder, which gives an independent oracle for DSML. On all 290 DeepSeek
+outputs that end with an end token, \es{} returns exactly the decoder's calls, names and arguments; vLLM agrees on 289
+and SGLang on 218 (the decoder rejects cut text, so the 62 cut outputs are compared only with the engines). vLLM's one
+difference is a \code{label} that the model wrote with \code{string="true"} and the text \code{null}, for a
+string-or-null parameter: vLLM's DSML converter keeps the string, but its parser engine then re-types every string
+argument by the tool's schema and returns \code{null}, overriding the type the model declared. SGLang's 72 differences
+are whitespace: its DeepSeek detector sets \code{strip_string_param_value = True}. In 64 outputs \code{write_file} loses
+the file's final newline, and in 8 \code{edit_file} loses the leading indentation of both \code{old_string} and
+\code{new_string}, so an exact-match edit searches for text that is not in the file.
+
+\begin{table}[t]
+\caption{Engines against the bound on the fixtures, in tokens: calls correct, and the delay of names (median /
+max) and of value characters (mean / max).}
+\label{tab:fixtures}
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}l>{\raggedright\arraybackslash}X r r r@{}}
+\toprule
+engine & format & correct & name & value \\
+\midrule
+vLLM & Hermes & 43/44 & 0 / 0 & 0.0 / 1 \\
+ & Qwen3 XML & 54/57 & 0 / 2 & 0.0 / 11 \\
+ & DeepSeek V3 & 16/16 & 0 / 0 & 0.0 / 1 \\
+ & DeepSeek V3.1 & 10/11 & 0 / 0 & 0.0 / 0 \\
+ & GLM & 51/54 & 0 / 1 & 0.1 / 7 \\
+ & DSML & 51/52 & 0 / 0 & 1.8 / 46 \\
+\midrule
+SGLang & Hermes & 37/44 & 0 / 0 & 1.1 / 7 \\
+ & Qwen3 XML & 55/57 & 0 / 0 & \textbf{671 / 1,609} \\
+ & DeepSeek V3 & 16/16 & \textbf{20 / 85} & 20.2 / 77 \\
+ & DeepSeek V3.1 & 11/11 & 0 / 0 & 0.0 / 1 \\
+ & GLM & 50/54 & 0 / 1 & $-$0.2 / 1 \\
+ & DSML & 47/52 & \textbf{39 / 138} & 31.3 / 107 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\input{figures/fig-delays}
+
+\subsection{RQ2: How far from the bound are the engines?}\label{sec:rq2}
+
+Table~\ref{tab:fixtures} gives the delays on the fixtures and Figure~\ref{fig:delays} their distribution on the
+generated outputs. Neither engine ever showed a partial or wrong name, or value text that it later contradicted,
+on any input: both are sound in the sense of Definition~\ref{def:earliest}. They differ in how late they are.
+
+vLLM is at the bound almost everywhere. On the generated outputs its value characters are a mean of 0.1--0.2 tokens
+late in every format, and at most 1.2\% of them are more than two tokens late (Figure~\ref{fig:delays}); names are
+at most one token late. Its residual delays are typed values in tag formats (DSML \code{string="false"} values, GLM JSON objects,
+XML \code{anyOf} values), which appear only once the \emph{next} parameter starts, up to 46 tokens late on the
+fixtures. These are the values that feature~3 makes late for every parser under the fallback contract, but vLLM holds
+them past their close.
+
+SGLang is late by design in three formats. It holds Qwen3 XML values whole: on the generated outputs a value
+character appears a mean of 58 tokens after the reference shows it, and up to 313; on the fixtures, a 1,609-token
+\code{content} argument appears in one piece. It holds whole calls in DeepSeek~V3 and DSML: its detector emits nothing
+for a DSML \code{invoke} until the invoke has closed, so a name appears a median of 31 tokens late on the generated
+outputs, and every value character is late. Since its value delays cover only the 262 DSML calls it gets right,
+Figure~\ref{fig:delays} understates. In Hermes it is one token behind on every character. Its GLM parser, in contrast,
+is within two tokens of the bound, so the lateness belongs to individual parsers, not to the engine.
+
+SGLang also shows some characters prematurely (62 on the Qwen3 XML fixtures, 58 on GLM, 112 and 128 on the generated
+XML and GLM outputs). It streams typed values before they are complete, and ends an XML value at \code{</parameter>}
+without the contract's lookahead, under which \code{</parameter>} ends a value only if \code{<parameter=} or
+\code{</function>} follows. Both are guesses that are right when the output is well formed, and none was contradicted
+on our inputs.
+
+\subsection{RQ3: Calls the model never finished}\label{sec:rq3}
+
+A call ends unfinished when the token limit cuts it, or when the model emits an end token before closing it. Under
+$\M$ its message has the call incomplete: the strict policy shows no call, and the eager policy shows the call with
+\code{complete} false. Engines have no per-call completeness field, so what they report is all a client gets
+(Table~\ref{tab:unfinished}).
+
+\begin{table}[t]
+\caption{What engines report for calls the model never finished: no call, a call (of which with the open argument
+missing), or argument text that is not valid JSON.}
+\label{tab:unfinished}
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}l>{\raggedright\arraybackslash}X r r r r@{}}
+\toprule
+engine & path & none & call & \makecell[r]{arg\\missing} & \makecell[r]{bad\\JSON} \\
+\midrule
+\multicolumn{6}{@{}l}{\emph{Qwen: 52 outputs, 34 cut at the token limit}} \\
+vLLM & non-stream & 25 & 27 & 25 & 0 \\
+     & stream     & 0 & 5 & 0 & 47 \\
+SGLang & non-stream & 25 & 27 & 0 & 0 \\
+     & stream     & 1 & 0 & 0 & 51 \\
+\multicolumn{6}{@{}l}{\emph{GLM: 28 outputs, 19 cut at the token limit}} \\
+vLLM & non-stream & 0 & 28 & 24 & 0 \\
+     & stream     & 0 & 6 & 2 & 22 \\
+SGLang & non-stream & 27 & 1 & 1 & 0 \\
+     & stream     & 0 & 1 & 1 & 27 \\
+\multicolumn{6}{@{}l}{\emph{DeepSeek: 45 outputs, all cut at the token limit}} \\
+vLLM & non-stream & 0 & 45 & 43 & 0 \\
+     & stream     & 0 & 2 & 0 & 43 \\
+SGLang & non-stream & 45 & 0 & 0 & 0 \\
+     & stream     & 45 & 0 & 0 & 0 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+vLLM's non-streaming path reports every unfinished GLM and DeepSeek call as a call, most of them without the argument
+the model was writing, such as a \code{write_file} with a path and no content. On 23 of its 27 Qwen calls SGLang returns
+the cut value as if it were final. At the token limit vLLM reports \code{finish_reason} \code{length}, which a careful
+client can use; at an end token it reports \code{tool_calls}, and then a call that was never finished arrives as a
+finished one: 3 times on Qwen and 9 times on GLM. In streaming, most unfinished calls end as argument text that does
+not parse, which is detectable, but only once the stream is over. A completeness bit per call, decided as early as
+$\Earl$ decides it, would let a client act on a finished call at once and never on an unfinished one; the eager policy
+provides exactly this.
+
+\subsection{RQ4: The cost of parsing at the bound}\label{sec:rq4}
+
+Earliness is a latency benefit for the client; the parser's cost is a throughput cost for the server, because both
+engines parse synchronously in the API server's event loop. We first time the parsers alone on one \code{write_file}
+call whose content is 64~KB of code-like text, replayed one token per delta on an Apple M4. \es{} takes 0.036--0.038~s
+in Hermes and DeepSeek~V3/V3.1, against 1.70--7.98~s for vLLM's parsers and 17--258~s for SGLang's. Both engines
+re-parse the accumulated text on every delta, so their cost per token grows with the output: late in the stream a token
+costs vLLM 100--472~µs and SGLang up to 21~ms in Hermes, against a flat 1.4~µs for \es{}. vLLM's newer parsers for GLM
+and DSML are linear, taking 0.165 and 0.218~s through the serving path against 0.08~s for \es{}.
+
+\input{figures/fig-server}
+
+We then put \es{} into vLLM~0.34.0 as a tool-parser plugin and served Qwen3-0.6B on one H100, with the parser chosen
+per request among a no-op \emph{passthrough} parser (the floor of vLLM's parse path), vLLM's Hermes parser, and \es{}.
+Each stream copies a synthetic text into one \code{write_file} call; all arms produce the same output tokens and the
+same recovered file. Figure~\ref{fig:server} shows the result. Up to 128 streams the GPU is the bottleneck and
+throughput is the same for all parsers, but the parser already shows in latency: at 128 streams the mean inter-token
+latency is 11.0, 12.6 and 16.5~ms for passthrough, \es{} and Hermes. At 256 streams the API server's event loop
+becomes the bottleneck: Hermes keeps 0.620 of passthrough throughput and \es{} 0.735, 18.5\% more tokens per second.
+A second run, with the repeats shuffled, gave 0.573 and 0.713, or 24.4\% more, and every \es{} repeat was above every
+Hermes repeat. The size of the gain varies between runs; its direction does not. On a T4 with 4 to 10 streams the GPU
+is the bottleneck throughout, and throughput is within 0.4\% for all three parsers.
+
+\es{} still loses 26--29\% of throughput against passthrough at 256 streams. A CPU profile of the plugin on vLLM's
+call path shows that only about 1.2~µs of its 4.2~µs per token above passthrough is parsing; the rest is building
+vLLM's pydantic delta objects, of which \es{} builds three per argument token where passthrough builds one. vLLM's own
+parsers pay the same protocol cost. Passing one of them as a model rather than a dumped and revalidated dict saves
+0.8~µs per token with byte-identical output, but this saving did not show in the server: run~2 ran the old and the new
+plugin side by side, and the new one spent 4\% less time parsing but was 2.1\% slower, within a repeat-to-repeat
+spread of 16--21\%. What keeps \es{} at 0.71--0.73 of passthrough is therefore not that round trip, and remains open.

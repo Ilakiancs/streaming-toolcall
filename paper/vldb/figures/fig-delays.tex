@@ -1,0 +1,45 @@
+% Figure: distribution of per-character value delays of the engines on real model outputs (held-out sets).
+% Data: figures/data/ccdf-*.dat, written by analysis/delay_distribution.py.
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[
+    group style={group size=4 by 1, horizontal sep=0.55cm, y descriptions at=edge left},
+    width=0.285\textwidth, height=3.3cm, scale only axis=false,
+    xmode=log, log basis x=10, xmin=1, xmax=330,
+    xtick={1,2,11,101}, xticklabels={0,1,10,100},
+    ymin=0, ymax=1.02, ytick={0,0.5,1},
+    tick label style={font=\scriptsize}, label style={font=\scriptsize}, title style={font=\scriptsize\bfseries, yshift=-4pt},
+    axis line style={vizgray}, tick style={vizgray},
+    grid=major, major grid style={vizgrid},
+    every axis plot/.append style={line width=1.2pt, const plot},
+    legend style={font=\scriptsize, draw=none, fill=white, fill opacity=0.9, text opacity=1, row sep=-2pt},
+    legend cell align=left,
+    xlabel={delay $d$ (tokens)},
+  ]
+  \nextgroupplot[title={Hermes (Qwen3-0.6B)}, ylabel={value chars later than $d$}]
+    \addplot[vizblue]   table[x expr=\thisrow{d}+1, y=frac] {figures/data/ccdf-vllm-hermes.dat};
+    \addplot[vizorange] table[x expr=\thisrow{d}+1, y=frac] {figures/data/ccdf-sglang-hermes.dat};
+  \nextgroupplot[title={Qwen3 XML (Qwen3.5-0.8B)}]
+    \addplot[vizblue]   table[x expr=\thisrow{d}+1, y=frac] {figures/data/ccdf-vllm-xml.dat};
+    \addplot[vizorange] table[x expr=\thisrow{d}+1, y=frac] {figures/data/ccdf-sglang-xml.dat};
+  \nextgroupplot[title={GLM (GLM-4.6V-Flash)}, legend pos=north east]
+    \addplot[vizblue]   table[x expr=\thisrow{d}+1, y=frac] {figures/data/ccdf-vllm-glm.dat};
+    \addplot[vizorange] table[x expr=\thisrow{d}+1, y=frac] {figures/data/ccdf-sglang-glm.dat};
+    \legend{vLLM, SGLang}
+  \nextgroupplot[title={DSML (DeepSeek V4.1 Flash)}]
+    \addplot[vizblue]   table[x expr=\thisrow{d}+1, y=frac] {figures/data/ccdf-vllm-dsml.dat};
+    \addplot[vizorange] table[x expr=\thisrow{d}+1, y=frac] {figures/data/ccdf-sglang-dsml.dat};
+\end{groupplot}
+\end{tikzpicture}
+\caption{How late the engines show argument values on real model outputs. Each curve gives the fraction of
+string-value characters that an engine shows more than $d$ tokens after the earliest parser does; a parser at the
+bound is the line $y = 0$. Calls the engine gets wrong are excluded, which for SGLang on DSML leaves 3,526 of 29,977
+characters.}
+\Description{Four panels, one per format, each with two step curves for vLLM and SGLang, giving the fraction of
+value characters shown more than d tokens late. vLLM's curve is below 0.12 at d = 0 and below 0.02 from d = 2 on in all
+four formats. SGLang's is 1 at d = 0 for Hermes and reaches 0 by d = 10; for Qwen3 XML it is 0.99 at d = 2, 0.50 at
+d = 30 and 0.22 at d = 100; for GLM it is 0.21 at d = 0 and 0 from d = 2; for DSML it is 1 up to d = 2, 0.68 at d = 10
+and 0.12 at d = 30.}
+\label{fig:delays}
+\end{figure*}
