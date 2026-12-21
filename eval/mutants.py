@@ -9,8 +9,7 @@ from earlystream.formats import HERMES, DEEPSEEK_V31, DEEPSEEK_V3
 orig_src = Path(core.__file__).read_text()
 MUTANTS = {
     'close marker ignores JSON strings': ("if not (self.j and self.j.in_str) and s.call_close", "if s.call_close"),
-    'no marker holdback': ("            if any(m.startswith(self.hold) for m in ms):\n                return",
-                           "            if False:\n                return"),
+    'no marker holdback': ("            if any(m.startswith(self.hold) for m in ms):\n", "            if False:\n"),
     'trailing whitespace emitted early': ("                self.pending_ws += ch          # bounded by the whitespace run\n            return ''",
                                           "                return ch\n            return ''"),
     'held marker flushed into arguments': ("            self.args_hold = ''                        # held text was the close marker itself",

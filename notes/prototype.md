@@ -134,3 +134,31 @@ Read from the projects' own docs, not their code:
 by itself. What none of the above states: earliest emission as a proved property, which formats can be streamed at
 all (delay bounds), the interaction of recovery contracts with streaming, or the template as a test oracle for every
 engine.
+
+## Earliest emission (2026-12-21): definitions and first results
+
+**Definitions.** M is a reference batch semantics, from text to message. For a prefix p, E(p) = glb_c M(p+c) over all
+completions c (field-wise longest common prefix; calls append-only). A streaming parser S is *sound* if S(p) ⊑ E(p),
+and *earliest* if S(p) = E(p).
+
+**Observation (soundness is free against itself).** An append-only parser whose batch result is "feed everything,
+then finish" is sound with respect to its own batch semantics: what it emitted at p is part of every run that extends
+p. So streaming correctness splits into (a) the batch semantics is right (conformance) and (b) the parser is
+earliest for it. Both (a) and (b) need a fixed reference: a parser can hide lateness by also changing what a
+truncated stream means (mutant "eager arguments wait for a string char" drops the held text at end of stream).
+
+**Checker** (`eval/earliest.py`). E(p) is approximated from above by a finite completion bank, so S(p) = glb_bank(p)
+is a *certificate* that S is earliest at p: the bank holds witness completions that disagree right after S(p).
+S(p) ⊏ glb_bank(p) is only a candidate, to be explained by hand.
+
+**First run.** 63,162 prefixes over 281 fixtures, both policies. Certified earliest everywhere except llama-json
+(259 candidates in 8 fixtures). After adding witnesses (JSON call bodies; real continuations spliced from other
+fixtures at the same context) two were real lateness bugs:
+1. A whole-JSON output whose leading object closes without being a call (`{"p": 1} tail`) was held until end of
+   stream, although no completion can make it a call: **unbounded** lateness. Fixed: content is decided when a part
+   does not start with `{`, a closed part is not a call, or anything other than whitespace or `;` follows a closed
+   part. Content then streams from that point on.
+2. Whitespace before a held `<|python_tag|>` prefix was held, although that marker keeps the whitespace in front of
+   it: one character late. Fixed.
+After the fixes, all 63,162 prefixes are certified earliest under both policies, and conformance (281/281), soundness,
+and all fuzzers are unchanged.

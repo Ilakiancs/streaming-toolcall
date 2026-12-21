@@ -138,6 +138,9 @@ class _Region:
         return out
 
 
+_BAD_KEY = object()
+
+
 class _Json:
     """Lexical JSON state plus depth-1 key tracking (for {"name":..., "arguments":...})."""
 
@@ -163,7 +166,10 @@ class _Json:
             elif ch == '"':
                 self.in_str = False
                 if self.depth == 1 and self.key_state == 'key':
-                    self.key = json.loads('"' + ''.join(self.buf) + '"')
+                    try:
+                        self.key = json.loads('"' + ''.join(self.buf) + '"')
+                    except json.JSONDecodeError:      # raw control character or bad escape: matches no key,
+                        self.key = _BAD_KEY           # and the body cannot parse at the close either
                     self.key_state = 'colon'
                     return ('key', self.key)
                 if self.depth == 1 and self.key_state == 'value' and self.val_kind == 'str':
@@ -252,10 +258,15 @@ class Stream:
                 return
             if ch == '{' or (self.spec.whole_prefix and self.spec.whole_prefix.startswith(ch)):
                 self.mode = 'whole_json'
+                self._whole_reset()
             else:
                 self.mode, self.whole = 'content', []
         if self.mode == 'whole_json':
             self.whole.append(ch)
+            self._whole_step(ch)
+            return
+        if self.mode == 'whole_text':
+            self.b.add_text('content', self.region.put(ch))
             return
         if self.mode == 'call':
             self._call_char(ch)
@@ -269,6 +280,12 @@ class Stream:
                 self._marker(hit)
                 return
             if any(m.startswith(self.hold) for m in ms):
+                if (self.spec.keep_ws_before_call and self.region.pending_ws and self.hold[0] not in WS
+                        and all(m == self.spec.whole_prefix for m in ms if m.startswith(self.hold))):
+                    # every marker this hold can become keeps the whitespace before it, and if the hold turns
+                    # out to be text the whitespace is inside the text: it is decided now
+                    self.b.add_text('content', self.region.pending_ws)
+                    self.region.pending_ws = ''
                 return
             c, self.hold = self.hold[0], self.hold[1:]
             self._text(c)
@@ -312,6 +329,7 @@ class Stream:
                 self.b.add_text('content', self.region.pending_ws)
                 self.region.pending_ws = ''
             self.mode, self.whole = 'whole_json', list(m)
+            self._whole_reset()
 
     # ------------------------------------------------------------------ calls
     def _reset_call(self):
@@ -401,7 +419,11 @@ class Stream:
             return
         kind = ev[0]
         if kind == 'str_value' and ev[1] == 'name' and self.name is None:
-            self._commit_name(json.loads(ev[2]))
+            try:
+                name = json.loads(ev[2])
+            except json.JSONDecodeError:              # not a valid JSON string: the call is malformed at its close
+                return
+            self._commit_name(name)
         elif kind == 'value_open' and ev[1] == 'arguments' and self.j.val_kind == 'obj':
             self.in_args = True
             self.args_span[0] = i
@@ -487,6 +509,70 @@ class Stream:
         self._reset_call()
 
     # ------------------------------------------------------------------ whole-JSON formats
+    # The output (after an optional prefix) is calls only if every top-level ';'-separated part is a JSON object
+    # with a string "name" and an object "parameters"/"arguments"; otherwise all of it is content. Content is
+    # decided, and streamed from then on, as soon as no completion can make every part a call: a part that does
+    # not start with '{', a closed part that is not a call, or anything but whitespace or ';' after a closed part.
+    def _whole_reset(self):
+        self.w_phase, self.w_depth, self.w_str, self.w_esc, self.w_part, self.w_closed = 'lead', 0, False, False, [], False
+        self._whole_lead()
+
+    def _whole_lead(self):
+        raw, P = ''.join(self.whole).lstrip(), self.spec.whole_prefix
+        if not raw or (P and P.startswith(raw) and raw != P):
+            return                                   # still possibly the prefix
+        self.w_phase = 'scan'
+        if not (P and raw.startswith(P)):
+            for c in raw:
+                if self._whole_scan(c):
+                    return
+
+    def _whole_step(self, ch: str):
+        if self.w_phase == 'lead':
+            self._whole_lead()
+        else:
+            self._whole_scan(ch)
+
+    def _whole_scan(self, c: str) -> bool:
+        if self.w_closed:
+            if c in WS:
+                return False
+            if c == ';':
+                self.w_closed = False
+                return False
+            return self._whole_to_text()
+        if not self.w_part:
+            if c in WS or c == ';':
+                return False
+            if c != '{':
+                return self._whole_to_text()
+        self.w_part.append(c)
+        if self.w_str:
+            if self.w_esc: self.w_esc = False
+            elif c == '\\': self.w_esc = True
+            elif c == '"': self.w_str = False
+        elif c == '"': self.w_str = True
+        elif c in '{[': self.w_depth += 1
+        elif c in '}]':
+            self.w_depth -= 1
+            if self.w_depth == 0:
+                try:
+                    o = json.loads(''.join(self.w_part))
+                    args = o.get('parameters', o.get('arguments')) if isinstance(o, dict) else None
+                    ok = isinstance(o, dict) and isinstance(o.get('name'), str) and isinstance(args, dict)
+                except json.JSONDecodeError:
+                    ok = False
+                if not ok:
+                    return self._whole_to_text()
+                self.w_closed, self.w_part = True, []
+        return False
+
+    def _whole_to_text(self) -> bool:
+        raw, self.whole = ''.join(self.whole), []
+        self.mode, self.region = 'whole_text', _Region()
+        self.b.add_text('content', ''.join(self.region.put(c) for c in raw))
+        return True
+
     def _finish_whole(self):
         raw = ''.join(self.whole)
         t = raw.strip()

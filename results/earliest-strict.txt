@@ -1,0 +1,11 @@
+policy strict: fixtures 281
+format         fixtures  prefixes   late unsound fixtures w/ late
+deepseek-v3          20      3475      0       0                0
+deepseek-v31         12      1788      0       0                0
+dsml                 57     16336      0       0                0
+glm                  54     11987      0       0                0
+llama-json           26      5196      0       0                0
+qwen3-hermes         54     10826      0       0                0
+qwen3-xml            58     13554      0       0                0
+total               281     63162      0       0                0
+late prefixes by field: {}
