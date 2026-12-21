@@ -38,16 +38,19 @@ def spec_for(fixture: dict) -> Spec | None:
     return None
 
 
-def make_stream(spec, generation_prompt=None, policy='strict', tools=None):
+def make_stream(spec, generation_prompt=None, policy='strict', tools=None, contract='fallback'):
+    """contract: how tag formats render typed values. 'fallback' (CanIToolCall): coerce to the declared type, else the
+    raw string. 'declared': the value's JSON text, and a value that is not JSON of a declared type makes the call
+    malformed; typed values then stream (paper §3.4). JSON-bodied formats have no typed values to render."""
     if isinstance(spec, XmlSpec):
-        return XmlStream(spec, generation_prompt, policy, tools)
+        return XmlStream(spec, generation_prompt, policy, tools, contract)
     if isinstance(spec, TagSpec):
-        return TagStream(spec, generation_prompt, policy, tools)
+        return TagStream(spec, generation_prompt, policy, tools, contract)
     return Stream(spec, generation_prompt, policy)
 
 
-def parse_any(spec, text, generation_prompt=None, policy='strict', tools=None):
-    s = make_stream(spec, generation_prompt, policy, tools)
+def parse_any(spec, text, generation_prompt=None, policy='strict', tools=None, contract='fallback'):
+    s = make_stream(spec, generation_prompt, policy, tools, contract)
     s.feed(text)
     s.finish()
     return s.msg

@@ -89,7 +89,7 @@ def gap(s: Message, e: Message):
     return out
 
 
-REF = None    # optional reference machine factory (spec, gp, policy, tools) -> stream; default: the parser itself
+REF = None    # optional reference machine factory (spec, gp, policy, tools, contract) -> stream; default: the parser itself
 SPLICE = {}   # format -> {context: [remainders]} from all fixtures of that format (set per worker)
 
 
@@ -165,9 +165,10 @@ def check(args):
     fx, policy = args
     spec = spec_for(fx)
     x, gp, tools = fx['raw_output'], gen_prompt(fx), fx.get('tools')
-    s = make_stream(spec, gp, policy, tools)
-    r = REF(spec, gp, policy, tools) if REF else s      # E(p) is computed with the reference semantics
-    full = make_stream(spec, gp, policy, tools); full.feed(x)     # some formats build markers once a block opens
+    contract = fx.get('contract', 'fallback')         # typed-value contract of tag formats (formats.make_stream)
+    s = make_stream(spec, gp, policy, tools, contract)
+    r = REF(spec, gp, policy, tools, contract) if REF else s   # E(p) is computed with the reference semantics
+    full = make_stream(spec, gp, policy, tools, contract); full.feed(x)   # some formats build markers once a block opens
     marks = sorted(set(markers(spec, s)) | set(markers(spec, full)))
     n = late = unsound = 0
     cand = []
@@ -199,6 +200,10 @@ if __name__ == '__main__':
     fam = argv[argv.index('--family') + 1] if '--family' in argv else None
     fxs = [json.loads(l) for f in sorted(glob.glob('vendor/canitoolcall/fixtures/*/*.jsonl')) for l in open(f) if l.strip()]
     fxs = [f for f in fxs if spec_for(f) and not f.get('assumes') and (fam is None or spec_for(f).name == fam)]
+    if '--contract' in argv:             # typed-value contract of the tag formats (formats.make_stream)
+        contract = argv[argv.index('--contract') + 1]
+        fxs = [dict(f, contract=contract) for f in fxs if spec_for(f).name in ('qwen3-xml', 'glm', 'dsml')]
+        print('contract', contract)
     jobs = [(f, policy) for f in fxs]
     index = splice_index(fxs)
     if '--serial' in argv:

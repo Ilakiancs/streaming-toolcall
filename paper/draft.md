@@ -12,20 +12,22 @@ batch semantics M, the earliest output after a prefix p is E(p), the longest out
 agrees on. A streaming parser is sound if it never shows more than E(p), and earliest if it always shows exactly
 E(p).
 
-Four results follow. (1) Soundness against a parser's own batch result is free: an append-only parser can never
-be early with respect to itself. So both properties have to be measured against a fixed reference, and a parser
-can hide lateness by redefining what a cut-off stream means, and so can a delay metric. (2) A sufficient condition
-for bounded delay: bounded lookahead to find where a region ends, and per-character rendering. In seven tool-call
+Four results follow. (1) Soundness against a parser's own batch result is free: an append-only parser can never be
+early with respect to itself. So both properties have to be measured against a fixed reference, and a parser can
+hide lateness by redefining what a cut-off stream means, and so can a delay metric. (2) A sufficient condition for
+bounded delay: bounded lookahead to find where a region ends, and per-character rendering. In seven tool-call
 formats, delay is bounded by marker length except where one of five features breaks the condition: the strict
 policy, whitespace trimming, typed values with a string fallback, recovery rules that reinterpret text already read,
 and end-of-stream decisions (Llama). For each we give a pair of continuations proving that no parser can do better,
-and each pair violates Choffrut's bounded variation. (3) A checker certifies earliestness prefix by prefix, using continuations as witnesses. On our parser it found five
-lateness bugs, one of them unbounded, and a crash, all now fixed. The parser is now certified earliest on all
-63,162 prefixes of the 281 CanIToolCall fixtures and on about 1.3 million prefixes of random and corrupted inputs,
-in both policies. (4) Measured token by token against the bound on 255 fixtures, vLLM 0.34 is at or near it for most
-formats. SGLang 1.0 holds whole Qwen3-XML argument values (a mean of 671 tokens late) and whole DeepSeek V3 and DSML
-calls. On an H100 at 256 concurrent streams, the earliest parser gives more throughput than vLLM's Hermes parser in
-two runs: +18.5% and +24.4%.
+and each pair violates Choffrut's bounded variation. The typed-value feature can be removed: in a contract where the
+declared type alone decides how a value is read, every typed value streams with delay 0, and on 352 real model
+outputs only 2 results change. (3) A checker certifies earliestness prefix by prefix, using continuations as
+witnesses. On our parser it found five lateness bugs, one of them unbounded, and a crash, all now fixed. The parser
+is now certified earliest on all 63,162 prefixes of the 281 CanIToolCall fixtures and on about 1.3 million prefixes
+of random and corrupted inputs, in both policies. (4) Measured token by token against the bound on 255 fixtures,
+vLLM 0.34 is at or near it for most formats. SGLang 1.0 holds whole Qwen3-XML argument values (a mean of 671 tokens
+late) and whole DeepSeek V3 and DSML calls. On an H100 at 256 concurrent streams, the earliest parser gives more
+throughput than vLLM's Hermes parser in two runs: +18.5% and +24.4%.
 
 ## 1 Introduction
 
@@ -59,8 +61,8 @@ recovery contract, and make it explicit.
    fixed reference, and lateness can hide in truncation semantics (§2.3).
 2. Where delay comes from (§3): a sufficient condition for bounded delay (Proposition 2), and five features of
    current formats that break it. For each, a pair of continuations proves the lower bound for every parser.
-   Typed values with a string fallback are the costly one: every non-string argument of Qwen3 XML, GLM and DSML
-   waits for its close.
+   Under the fallback rule, every non-string argument of Qwen3 XML, GLM and DSML waits for its close. We give and
+   implement a contract without the fallback, under which they stream, and measure what it changes (§3.5).
 3. A checker that certifies earliestness at each prefix with witness continuations, validated with planted-late
    mutants (§4). It found five lateness bugs and a crash in our own parser.
 4. A parser, earlystream, certified earliest on every prefix of the 281 CanIToolCall fixtures and of 6,300 random
@@ -137,11 +139,12 @@ place in the message is the same for every completion of p, and:
 - **(H2) per-character rendering:** the region's text t contributes enc(t) to the message, where enc(uv) =
   enc(u)·enc(v) (the identity, or JSON string escaping), and nothing else in the message depends on t.
 
-Then E(p) contains enc(p[s:|p|−L]), so every character of the region is released at most L characters after it is read.
+Then E(p) contains enc(p[s:|p|−L]), so every character of the region is released at most L characters after it is
+read.
 
 *Proof.* By (H1), ends at positions k ≤ |p| − L are decided by p alone. The semantics is still inside the region
-after p, so none of them is an end, and in every completion p·c the region ends after |p| − L. Its text in p·c therefore starts with p[s:|p|−L], and by
-(H2) every M(p·c) contains enc(p[s:|p|−L]) at the same place. ∎
+after p, so none of them is an end, and in every completion p·c the region ends after |p| − L. Its text in p·c
+therefore starts with p[s:|p|−L], and by (H2) every M(p·c) contains enc(p[s:|p|−L]) at the same place. ∎
 
 Which regions satisfy the hypotheses:
 - **Marker-terminated regions.** A region that ends at the first occurrence of a marker satisfies (H1), with L the
@@ -211,15 +214,16 @@ not to our parser. Delay is the maximum over the n payload characters.
 | GLM, `</tool_call>` inside a value | 22 / 112 / 1,012 | 1,024 | recovery |
 | Llama, whole-JSON call | 14 / 104 / 1,004 | 1,004 | end of stream |
 
-(Full table with 19 input families: `results/delay-scaling.txt`.)
+(Full table, 19 input families under the fallback contract and 9 under the declared contract of §3.5, every row
+certified: `results/delay-scaling.txt`.)
 
 The unbounded classes are design choices, and each has a streamable alternative:
-- **Typed values** are the costly one in practice: every integer, boolean or object argument in Qwen3 XML, GLM
-  and DSML waits for its close.
-  - The cause is the fallback to the raw string, not the typing. If the declared type alone decides the rendering,
-    and a value that does not fit is malformed rather than a string, then numbers and objects stream.
+- **Typed values:** every integer, boolean or object argument in Qwen3 XML, GLM and DSML waits for its close.
+  - The cause is the fallback to the raw string, not the typing. §3.5 removes the fallback and measures the result.
   - DSML's `string="true|false"` attribute fixes the kind before the value starts, but a `false` value still falls
     back.
+  - In real outputs most typed values are short (§3.5): the wait matters for object and array values, and for
+    engines that wait longer than the bound (vLLM shows such values only after the next parameter, §6).
 - **Trimming** costs only the length of a whitespace run, which is short in practice.
 - **Recovery rules** trade latency for robustness, and a contract writer can now state that trade precisely. Rule 1
   makes delay unbounded, because whether a value ended at a marker depends on text arbitrarily far ahead. Suppose a
@@ -227,6 +231,56 @@ The unbounded classes are design choices, and each has a streamable alternative:
   once. That rule decides within one marker length of the call-close, so it keeps (H1).
 - **Strict** is a policy, not a format: it buys "a call exists only when complete" with a delay of the call's
   length.
+
+### 3.5 A streamable typed-value contract
+
+Under the **declared** contract, the declared type alone decides how a tag-format value is read. A value whose
+declared types exclude `string` is read as JSON of one of those types. Anything else makes the call malformed, so
+strict drops it and eager flags it incomplete. It never becomes a string.
+
+Real models do not write strict JSON. In the held-out outputs (§5.3), Qwen3.5-0.8B writes `True`, `False` and minutes
+as `00`, so the contract
+accepts the same spellings as CanIToolCall's coercion:
+- `True`/`False`/`None` and `true`/`false`/`null`;
+- numbers with a leading `+` or leading zeros, `.5` and `1.`.
+
+Each is rendered as canonical JSON (`00` becomes `0`, `.5` becomes `0.5`). `NaN` and `Infinity` are rejected:
+Python's `json.loads` accepts them, but they are not JSON.
+
+The value then streams as it is read:
+- a literal is held until it is complete, at most 5 characters;
+- a number streams digit by digit, holding only a `+`, a run of leading zeros, or a `.` until its next character;
+- objects and arrays stream as JSON text.
+
+Only the run of leading zeros is unbounded, and it is like trimming. The value lexer is property-tested against the
+fallback coercion (`eval/declared_check.py`, 50,000 cases, 0 failures). An accepted value equals what the fallback
+coerces it to. A rejected value is one the fallback would turn into a string.
+
+| | fallback (CanIToolCall) | declared |
+|---|---|---|
+| eager delay, typed values (Qwen3 XML integer and object, GLM integer, DSML `string="false"`), n = 1,000 | 1,012–1,027 | 0 |
+| certified earliest, fixtures / random texts (both policies) | yes / yes | yes / yes (41,877 / 410,442 prefixes, 0 / 0) |
+| CanIToolCall tag-format fixtures whose result changes, strict / eager | – | 0 / 1 of 169 |
+| held-out Qwen3.5-0.8B outputs whose result changes, strict / eager | – | 2 / 2 of 352 |
+
+What changes:
+- **Held out.** The 2 held-out changes are both `<parameter=repeat></parameter>` for a boolean. The fallback reads
+  it as the string `""`, which is not a boolean either. The declared contract makes the call malformed.
+- **Fixtures.** The one fixture change is a GLM stream cut inside `3.14`. Under the fallback the cut drops the
+  number. Under the declared contract it was already streamed, so the incomplete call keeps it.
+- **Unchanged.** Results under the fallback contract are unchanged at every prefix of 2,381 inputs, against the
+  parser before the contract was added.
+
+How long typed values are in practice:
+
+| | values | typed | typed length median / max | string length median / max |
+|---|---|---|---|---|
+| held-out Qwen3.5-0.8B (Qwen3 XML) | 733 | 180 (25%) | 1.5 / 51 | 6 / 1,198 |
+| CanIToolCall fixtures, Qwen3 XML | 99 | 34 (34%) | 2 / 89 | 6 / 3,838 |
+| CanIToolCall fixtures, GLM | 75 | 16 (21%) | 4 / 100 | 6 / 2,999 |
+
+The unbounded delay is real, but the values it applies to are short. A contract writer gives up little by dropping
+the fallback, and gains a format in which every kind of value streams. The recovery rule (feature 4) is untouched.
 
 ## 4 Certifying earliestness
 
@@ -283,6 +337,14 @@ the text and the whole run were 0.
   The three eager-only mutants hold argument text that strict mode never streams, so in strict they change nothing.
   The early mutants are caught only because the reference is the unmodified parser: against their own semantics
   they would be sound by Proposition 1.
+- **Declared-contract mutants** (`eval/mutants_declared.py`, `results/mutants-declared.txt`, eager, 169 fixtures and
+  300 random texts). "Numbers wait for the close" is 5,400 prefixes late, and "literals wait for the close" 2,271;
+  the unmodified lexer is 0.
+  - Both are reported unsound at a few prefixes too: when a held value turns out bad they drop it and append later
+    arguments after the gap.
+  - The first run checked them against their own semantics and found nothing. In eager mode a cut-off stream keeps
+    only what the parser showed, so by Proposition 1 a mutant is never late against itself. With an independent
+    copy of the unmodified parser as the reference, both are caught. This is §2.3's trap, met again in practice.
 
 ### 4.3 Coverage
 
@@ -291,6 +353,8 @@ the text and the whole run were 0.
 | CanIToolCall fixtures (17 Dec snapshot) | 281 | 63,162 | 0 / 0 |
 | random texts, seed 777, ⅓ corrupted | 2,100 | ~430,000 | 0 / 0 |
 | random texts, seed 4242, ⅓ corrupted | 4,200 | 868,624 | 0 / 0 |
+| declared contract: tag-format fixtures | 169 | 41,877 | 0 / 0 |
+| declared contract: random tag-format texts, seed 4242 | 1,800 | 410,442 | 0 / 0 |
 
 ## 5 A parser at the bound
 
@@ -439,7 +503,11 @@ trip. The cause is still open: more Python work per token in the event loop, but
   output to input characters, so fixture-level numbers are lag (`results/lag.txt`), with the caveat of §3.1.
 - **The semantics is CanIToolCall's contract,** with our choices where it is silent: `None` for a string-or-null
   value reads as null, and an empty boolean value is "". A different contract gives a different E. The method
-  carries over; the numbers do not.
+  carries over; the numbers do not. The declared contract (§3.5) is ours. It is not part of CanIToolCall, and the
+  engines in §6 do not implement it.
+- **What the declared contract changes was measured on one model's outputs** (Qwen3.5-0.8B, 352 outputs) and the
+  fixtures. A model that writes typed values in a looser form than CanIToolCall's coercion accepts would lose calls
+  that the fallback keeps as strings.
 - **Engine measurement:** one fixture set of mostly short outputs, one tokenizer per format, no reasoning parser, tool
   calls only. Delays are in tokens of these tokenizers.
 - **End-to-end:**
@@ -486,11 +554,12 @@ trip. The cause is still open: more Python work per token in the event loop, but
 ## 10 Conclusion
 
 "As early as possible, and no earlier" can be defined, checked and met for tool-call streaming. Once it is defined,
-the remaining delays separate cleanly. Some are inherent. Five features of current formats force them, and typed
-values with a string fallback are the one that costs the most. Others belong to implementations, and a checker
-finds those. Production engines leave some of each on the table: SGLang holds whole XML values and whole DeepSeek
-calls, and vLLM holds typed tag-format values for one parameter. The cost of parsing becomes visible in throughput
-only when the GPU is fast and streams are many.
+the remaining delays separate cleanly. Some are inherent. Five features of current formats force them, and at least
+one of them, the string fallback for typed values, can be removed: without it every typed value streams, and on real
+outputs almost nothing else changes. Others belong to implementations, and a checker finds those. Production engines
+leave some of each on the table: SGLang holds whole XML values and whole DeepSeek calls, and vLLM holds typed
+tag-format values for one parameter. The cost of parsing becomes visible in throughput only when the GPU is fast and
+streams are many.
 
 ## References (all read unless marked)
 
@@ -514,8 +583,10 @@ only when the GPU is fast and streams are many.
 
 - Read the Gauwin–Niehren–Tison paper and journal version (HAL blocks automated access; a manual download works).
 - Check (H1)/(H2) mechanically from each format spec, instead of arguing them by hand.
-- Decide whether to propose the streamable typed-value contract (§3.4) to CanIToolCall's maintainers. That would
-  mean contacting them: the authors' decision.
+- Decide whether to propose the declared typed-value contract (§3.5) to CanIToolCall's maintainers, with its
+  measurements. That would mean contacting them: the authors' decision.
+- Measure the declared contract's compatibility on more models than Qwen3.5-0.8B (GLM and DSML outputs in
+  particular; none are in the held-out set).
 - Find what keeps earlystream at 0.71–0.73 of passthrough in the server (§7). Compare against vLLM's ParserEngine
   parsers there.
 - Venue, license, and whether to make the repository public: the authors' decision.

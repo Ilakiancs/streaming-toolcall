@@ -7,6 +7,8 @@ parser late (eval/earliest.py would show that).
 """
 from __future__ import annotations
 
+import json
+
 WS = ' \t\r\n'
 ESCAPES = '"\\/bfnrtu'
 HEX = '0123456789abcdefABCDEF'
@@ -246,3 +248,179 @@ class TypedViable:
                                      or (k == 'number' and ('number' in t or 'integer' in t)))
             self.alive = json_ok or (self.numeric and bool(t & {'number', 'integer'}))
         return self.alive
+
+
+_KIND = {'object': 'object', 'array': 'array', 'boolean': 'boolean', 'null': 'null', 'number': 'number', 'integer': 'number'}
+_LITS = {'true': 'true', 'false': 'false', 'null': 'null', 'True': 'true', 'False': 'false', 'None': 'null'}
+_DIG = '0123456789'
+
+
+class DeclaredValue:
+    """A typed value under the 'declared' contract (formats.make_stream, paper §3.4): the declared type alone decides
+    the rendering, and a value that is not of a declared type makes the call malformed instead of falling back to the
+    raw string. The value then streams as canonical JSON text.
+
+    Accepted forms are those coerce() accepts for a typed value:
+    - JSON objects and arrays;
+    - true/false/null and the Python spellings True/False/None (held until complete: at most 5 characters);
+    - numbers, also with a leading '+', leading zeros, '.5' or '1.'. They are rendered as JSON numbers, and digits
+      stream as they arrive: only a '+', a run of leading zeros, or a '.' waiting for its next character is held.
+    Surrounding whitespace is dropped.
+
+    feed(c) returns the text to emit now; close() returns (ok, value)."""
+    __slots__ = ('types', 'mode', 'j', 'ws', 'bad', 'text', 'lit', 'ns', 'zeros', 'had_int', 'ended',
+                 'allow_frac')
+
+    def __init__(self, types):
+        self.types = set(types)
+        self.mode = None             # None (nothing yet) | json | lit | num
+        self.j = None
+        self.ws = ''
+        self.bad = False
+        self.text = []
+        self.lit = ''
+        self.ns = 'sign'
+        self.zeros = False           # leading zeros held, no other integer digit yet
+        self.had_int = False
+        self.ended = False           # whitespace after a literal or number: only whitespace may follow
+        self.allow_frac = 'number' in self.types
+
+    def _out(self, t):
+        self.text.append(t)
+        return t
+
+    def feed(self, c: str) -> str:
+        if self.bad:
+            return ''
+        ws = c in ' \t\r\n'
+        if self.mode is None:
+            if ws:
+                return ''
+            if c in '{[':
+                self.mode, self.j = 'json', JsonPrefix()
+            elif c.isalpha():
+                self.mode = 'lit'
+            elif c in _DIG or c in '+-.':
+                self.mode = 'num'
+            else:                    # a JSON string, or anything else: never of a non-string declared type
+                self.bad = True
+                return ''
+        if self.mode == 'json':
+            if ws:
+                self.ws += c
+                return ''
+            out, self.ws = self.ws + c, ''
+            if not self.j.feed(out):
+                self.bad = True
+                return ''
+            return self._out(out)
+        if ws:
+            self.ended = True
+            return ''
+        if self.ended:
+            self.bad = True
+            return ''
+        if self.mode == 'lit':
+            self.lit += c
+            if not any(l.startswith(self.lit) for l in _LITS):
+                self.bad = True
+            elif self.lit in _LITS:
+                return self._out(_LITS[self.lit])
+            return ''
+        return self._num(c)
+
+    def _flush_int(self):
+        """Before '.' or 'e': the integer part, if it was only held zeros or empty, is '0'."""
+        if self.zeros or not self.had_int:
+            self.zeros = False
+            return self._out('0')
+        return ''
+
+    def _num(self, c):
+        s, d = self.ns, c in _DIG
+        if s == 'sign':
+            if c == '-':
+                self.ns = 'int'
+                return self._out('-')
+            self.ns = s = 'int'
+            if c == '+':
+                return ''
+        if s == 'int':
+            if d:
+                if c == '0' and (self.zeros or not self.had_int):
+                    self.zeros = self.had_int = True
+                    return ''
+                self.zeros, self.had_int = False, True
+                return self._out(c)
+            if c == '.' and self.allow_frac:
+                pre = self._flush_int()
+                self.ns = 'dot'
+                return pre
+            if c in 'eE' and self.allow_frac and self.had_int:
+                pre = self._flush_int()
+                self.ns = 'exp0'
+                return pre + self._out('e')
+        elif s == 'dot':
+            if d:
+                self.ns = 'frac'
+                return self._out('.' + c)
+            if c in 'eE' and self.had_int:
+                self.ns = 'exp0'
+                return self._out('.0e')
+        elif s == 'frac':
+            if d:
+                return self._out(c)
+            if c in 'eE':
+                self.ns = 'exp0'
+                return self._out('e')
+        elif s == 'exp0':
+            if c in '+-':
+                self.ns = 'exp1'
+                return self._out(c)
+            if d:
+                self.ns = 'exp'
+                return self._out(c)
+        elif s in ('exp1', 'exp'):
+            if d:
+                self.ns = 'exp'
+                return self._out(c)
+        self.bad = True
+        return ''
+
+    def close(self):
+        """(ok, value, tail): tail is text still to emit ('0' for held zeros, '.0' after '1.')."""
+        n = len(self.text)
+        ok, v = self._close()
+        return ok, v, ''.join(self.text[n:]) if ok else ''
+
+    def _close(self):
+        if self.bad or self.mode is None:
+            return False, None
+        if self.mode == 'json':
+            if not self.j.complete():
+                return False, None
+            kind = self.j.kind
+        elif self.mode == 'lit':
+            if self.lit not in _LITS:
+                return False, None
+            kind = 'boolean' if _LITS[self.lit] in ('true', 'false') else 'null'
+        else:
+            if self.ns == 'int' and self.zeros:
+                self._out('0')
+                self.zeros = False
+            elif self.ns == 'dot' and self.had_int:
+                self._out('.0')
+            elif self.ns not in ('int', 'frac', 'exp') or not self.had_int and self.ns == 'int':
+                return False, None
+            kind = 'number'
+        v = json.loads(''.join(self.text))
+        if not any(_KIND.get(t) == kind for t in self.types):
+            return False, None
+        if kind == 'number' and 'number' not in self.types and not (isinstance(v, int) and not isinstance(v, bool)):
+            return False, None
+        return True, v
+
+
+def declared_mode(types) -> bool:
+    """The declared contract applies to values whose declared types do not include string."""
+    return bool(types) and 'string' not in types

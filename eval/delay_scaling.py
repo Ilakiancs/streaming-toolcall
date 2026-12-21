@@ -68,7 +68,7 @@ def delay(fx, policy, ch, lo, hi):
     """Max over payload chars (input positions lo..hi-1) of release - read, and how many the final output drops."""
     spec = spec_for(fx)
     x = fx['raw_output']
-    s = make_stream(spec, gen_prompt(fx), policy, fx.get('tools'))
+    s = make_stream(spec, gen_prompt(fx), policy, fx.get('tools'), fx.get('contract', 'fallback'))
     s.feed(x[:lo]); base = visible(s.msg, ch)
     pos = [i + 1 for i in range(lo, hi) if x[i] == ch]
     rel = []
@@ -83,22 +83,28 @@ def delay(fx, policy, ch, lo, hi):
     return d, len(pos) - len(rel)
 
 
-def fixture(fam, tags, gp, tools, x):
+def fixture(fam, tags, gp, tools, x, contract='fallback'):
     return {'family': fam, 'tags': tags, 'raw_output': x, 'tools': tools, 'id': 'synthetic', 'generation_prompt': gp,
-            'models': ['-']}
+            'models': ['-'], 'contract': contract}
 
 
 if __name__ == '__main__':
     ns = (10, 100, 1000)
-    print(f'{"input family":46} {"class":14} {"policy":6} {"certified":>9}  delay at n = 10 / 100 / 1000')
-    for label, cls, fam, tags, gp, tools, ch, pre, pay, post in FAMILIES:
-        for policy in ('strict', 'eager'):
-            fx = fixture(fam, tags, gp, tools, pre + pay(30) + post)
-            _, _, n, late, uns, cand = earliest.check((fx, policy))
-            cert = 'yes' if late == 0 and uns == 0 else f'NO {late}/{uns}'
-            row = [delay(fixture(fam, tags, gp, tools, pre + pay(k) + post), policy, ch, len(pre), len(pre) + len(pay(k)))
-                   for k in ns]
-            txt = ' / '.join(str(d) for d, _ in row)
-            if any(l for _, l in row): txt += f'   (payload chars never shown: {[l for _, l in row]})'
-            print(f'{label:46} {cls:14} {policy:6} {cert:>9}  {txt}', flush=True)
-            for c in cand[:2]: print('     ', str(c)[:200])
+    contracts = sys.argv[1:] or ['fallback']
+    print(f'{"input family":46} {"class":14} {"contract":9} {"policy":6} {"certified":>9}  delay at n = 10 / 100 / 1000')
+    for contract in contracts:
+        for label, cls, fam, tags, gp, tools, ch, pre, pay, post in FAMILIES:
+            if contract != 'fallback' and fam not in ('qwen3-xml', 'glm', 'deepseek'):
+                continue                                     # the contract only changes tag-format values
+            if contract != 'fallback' and fam == 'deepseek' and 'x-deepseek-v41' not in tags:
+                continue
+            for policy in ('strict', 'eager'):
+                fx = fixture(fam, tags, gp, tools, pre + pay(30) + post, contract)
+                _, _, n, late, uns, cand = earliest.check((fx, policy))
+                cert = 'yes' if late == 0 and uns == 0 else f'NO {late}/{uns}'
+                row = [delay(fixture(fam, tags, gp, tools, pre + pay(k) + post, contract), policy, ch, len(pre),
+                             len(pre) + len(pay(k))) for k in ns]
+                txt = ' / '.join(str(d) for d, _ in row)
+                if any(l for _, l in row): txt += f'   (payload chars never shown: {[l for _, l in row]})'
+                print(f'{label:46} {cls:14} {contract:9} {policy:6} {cert:>9}  {txt}', flush=True)
+                for c in cand[:2]: print('     ', str(c)[:200])

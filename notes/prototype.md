@@ -266,3 +266,23 @@ DSML 0.080 s).
 - **Tried and dropped:** `model_construct`, at 5.85 µs (Python-level in pydantic 2).
 - **What's left** is mostly vLLM's three pydantic objects per argument token. In-server effect not yet measured
   (would need a GPU run).
+
+## The declared typed-value contract (21 Dec 2026)
+
+§3.4 said typed values have a streamable alternative. Built it and measured it instead of leaving it as a claim.
+
+- `make_stream(..., contract='declared')`: a tag-format value whose declared types exclude string is read as a value
+  of those types (jsonprefix.DeclaredValue). Anything else makes the call malformed instead of a string.
+- First version accepted strict JSON only. On held-out Qwen3.5 outputs it changed 40 of 352 results: the model
+  writes `True`/`False` and `00`. The second version accepts what coerce() accepts, rendered as canonical JSON, and
+  changes 2 (both an empty boolean value, which the fallback reads as the string "").
+- Eager delay of typed values: 1,012–1,027 at n = 1,000 under fallback, 0 under declared. Certified on fixtures and
+  1,800 random texts in both policies (`results/earliest-declared.txt`).
+- Fallback results unchanged at every prefix of 2,381 inputs against the committed parser.
+- Checker validation: the first mutant run found nothing, because the checker used the mutant as its own reference.
+  In eager mode a cut-off value keeps only what was shown, so a late lexer is earliest against itself
+  (Proposition 1). With an independent copy of the package as reference, both mutants are caught
+  (`results/mutants-declared.txt`). The REF hook now passes the contract through.
+- Typed values in practice are short: median 1.5–4 characters, max 51–100 (`results/contract-impact.txt`, paper §3.5).
+  So the "costly one in practice" wording in §3.4 was wrong and is gone: the unbounded delay applies to short values
+  except objects and arrays.

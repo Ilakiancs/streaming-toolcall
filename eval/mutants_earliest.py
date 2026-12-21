@@ -44,9 +44,9 @@ earliest._init(earliest.splice_index(fxs))
 orig = {k: getattr(formats, k) for k in ('Stream', 'XmlStream', 'TagStream')}
 
 
-def ref_make(spec, gp, policy, tools):
-    if isinstance(spec, formats.XmlSpec): return orig['XmlStream'](spec, gp, policy, tools)
-    if isinstance(spec, formats.TagSpec): return orig['TagStream'](spec, gp, policy, tools)
+def ref_make(spec, gp, policy, tools, contract='fallback'):
+    if isinstance(spec, formats.XmlSpec): return orig['XmlStream'](spec, gp, policy, tools, contract)
+    if isinstance(spec, formats.TagSpec): return orig['TagStream'](spec, gp, policy, tools, contract)
     return orig['Stream'](spec, gp, policy)
 
 

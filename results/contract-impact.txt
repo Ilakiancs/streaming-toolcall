@@ -1,0 +1,7 @@
+CanIToolCall fixtures (Qwen3 XML, GLM, DSML): inputs strict 169, eager 169; results differ: strict 0, eager 1
+held-out Qwen3.5-0.8B outputs (Qwen3 XML): inputs strict 352, eager 352; results differ: strict 2, eager 2
+    qwen3.5-0.8b/p08-think-0 calls fallback 1 -> declared 0; values that fell back to a string: [('set_alarm', 'repeat', ['boolean'], '')]
+    qwen3.5-0.8b/p08-nothink-1 calls fallback 1 -> declared 0; values that fell back to a string: [('set_alarm', 'repeat', ['boolean'], '')]
+held-out typed values (non-string declared type) in strict-parsed calls: 180, falling back to a string: 2
+    ('set_alarm', 'repeat', ['boolean'], '')
+    ('set_alarm', 'repeat', ['boolean'], '')

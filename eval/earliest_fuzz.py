@@ -70,6 +70,10 @@ if __name__ == '__main__':
     seed = int(sys.argv[2]) if len(sys.argv) > 2 else 20261221
     fxs = texts(n, seed)
     assert all(spec_for(f).name == f['id'].split('/')[1] for f in fxs)
+    if '--contract' in sys.argv:         # typed-value contract of the tag formats (formats.make_stream)
+        contract = sys.argv[sys.argv.index('--contract') + 1]
+        fxs = [dict(f, contract=contract) for f in fxs if spec_for(f).name in ('qwen3-xml', 'glm', 'dsml')]
+        print('contract', contract)
     index = earliest.splice_index(fxs)
     for policy in ('strict', 'eager'):
         with Pool(os.cpu_count(), initializer=earliest._init, initargs=(index,)) as pool:

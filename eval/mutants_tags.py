@@ -15,8 +15,8 @@ MUTANTS = {
     'recovery marker ends the value at once': (
         "                self.susp = (hit, [])\n",
         "                self.susp = (hit, [])\n                return self._recover()\n"),
-    'value whitespace stripped': ("        raw = ''.join(self.raw)\n        if self.vmode == 'typed' and self.types",
-                                  "        raw = ''.join(self.raw).strip()\n        if self.vmode == 'typed' and self.types"),
+    'value whitespace stripped': ("        raw = ''.join(self.raw)\n        if self.vmode == 'json':",
+                                  "        raw = ''.join(self.raw).strip()\n        if self.vmode == 'json':"),
     'string|null streamed before null is ruled out': (
         "            if any(n.startswith(self.pend) for n in ('null', 'None')):\n                return", "            if False:\n                return"),
     'DSML string attribute ignored': ("            self.vmode = 'str' if is_string else 'typed'",
@@ -24,8 +24,8 @@ MUTANTS = {
     'no text holdback for markers': ("            if any(m.startswith(self.hold) for m in ms):\n                return\n            c, self.hold",
                                      "            if any(m.startswith(self.hold) for m in ms) and len(self.hold) < 3:\n                return\n            c, self.hold"),
     'strict call released at its last value': (
-        "        self.args[self.key] = v\n",
-        "        self.args[self.key] = v\n        if self.call_idx is None and self.policy == 'strict' and not getattr(self, '_rel', 0):\n            self._rel = 1; self.b.new_call(self.name, json.dumps(self.args, ensure_ascii=False), complete=True)\n"),
+        "            v = raw\n        self.args[self.key] = v\n",
+        "            v = raw\n        self.args[self.key] = v\n        if self.call_idx is None and self.policy == 'strict' and not getattr(self, '_rel', 0):\n            self._rel = 1; self.b.new_call(self.name, json.dumps(self.args, ensure_ascii=False), complete=True)\n"),
     'malformed-call text becomes content': ("        if self.mode == 'after_call':        # the rest of a malformed call is markup, not content\n            return",
                                             "        if self.mode == 'after_call':\n            self.mode = 'content'"),
     'nameless call kept': ("        elif self.name:\n            self.b.new_call", "        else:\n            self.b.new_call"),

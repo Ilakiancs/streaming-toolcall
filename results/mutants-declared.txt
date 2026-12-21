@@ -1,0 +1,3 @@
+none (control)                 inputs 469  late prefixes 0  unsound 0
+numbers wait for the close     inputs 469  late prefixes 5400  unsound 411
+literals wait for the close    inputs 469  late prefixes 2271  unsound 54

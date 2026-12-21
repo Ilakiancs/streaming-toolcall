@@ -29,7 +29,7 @@ from dataclasses import dataclass
 
 from .core import WS, _Builder, _Region, Message
 from .xml import coerce, esc, schema_types, value_mode
-from .jsonprefix import TypedViable, typed_viable
+from .jsonprefix import TypedViable, typed_viable, DeclaredValue, declared_mode
 
 DSML = '｜DSML｜'
 DSML_BLOCKS = {'<' + DSML + 'function_calls>': ('<' + DSML, 'function_calls'),
@@ -49,9 +49,10 @@ DSML_SPEC = TagSpec('dsml')
 
 
 class TagStream:
-    def __init__(self, spec: TagSpec, generation_prompt: str | None = None, policy: str = 'strict', tools=None):
-        assert policy in ('strict', 'eager') and spec.name in ('glm', 'dsml')
-        self.spec, self.policy, self.glm = spec, policy, spec.name == 'glm'
+    def __init__(self, spec: TagSpec, generation_prompt: str | None = None, policy: str = 'strict', tools=None,
+                 contract: str = 'fallback'):
+        assert policy in ('strict', 'eager') and spec.name in ('glm', 'dsml') and contract in ('fallback', 'declared')
+        self.spec, self.policy, self.glm, self.contract = spec, policy, spec.name == 'glm', contract
         self.schemas = {t['function']['name']: ((t['function'].get('parameters') or {}).get('properties') or {})
                         for t in (tools or [])}
         self.b = _Builder()
@@ -269,6 +270,7 @@ class TagStream:
     # ------------------------------------------------------------------ calls
     def _reset_call(self):
         self.name = None
+        self.ok = True               # declared contract: a value that is not JSON of a declared type spoils the call
         self.args = {}
         self.call_idx = None
         self.n_params = 0
@@ -287,7 +289,10 @@ class TagStream:
             self.b.add_args(self.call_idx, '}')
 
     def _release_and(self, then):
-        if self.call_idx is not None:
+        if not self.ok:
+            if self.call_idx is not None:
+                self.b.set_complete(self.call_idx, False)
+        elif self.call_idx is not None:
             self.b.set_complete(self.call_idx, True)
         elif self.name:
             self.b.new_call(self.name, json.dumps(self.args, ensure_ascii=False), complete=True)
@@ -313,8 +318,11 @@ class TagStream:
         else:                                          # DSML: the string attribute decides
             self.types = {'string'} if is_string else {'object', 'array', 'number', 'integer', 'boolean', 'null'}
             self.vmode = 'str' if is_string else 'typed'
+        if self.contract == 'declared' and declared_mode(self.types):
+            self.vmode = 'json'                        # streams as its JSON text (jsonprefix.DeclaredValue)
         self.raw = []
         self.tv = TypedViable(self.types) if self.vmode == 'typed' else None
+        self.dv = DeclaredValue(self.types) if self.vmode == 'json' else None
         self.vhold = ''
         self.susp = None              # text held after a recovery marker: (marker, [chars])
         self.pend = ''
@@ -389,6 +397,11 @@ class TagStream:
 
     def _value_release(self, c: str):
         self.raw.append(c)
+        if self.vmode == 'json':
+            out = self.dv.feed(c)
+            if out and self.call_idx is not None:
+                self.b.add_args(self.call_idx, out)
+            return
         if self.vmode == 'typed':
             if self.tv.feed(c) or self.call_idx is None:
                 return
@@ -413,6 +426,15 @@ class TagStream:
 
     def _close_value(self, then=True):
         raw = ''.join(self.raw)
+        if self.vmode == 'json':
+            ok, v, tail = self.dv.close()
+            if tail and self.call_idx is not None:
+                self.b.add_args(self.call_idx, tail)
+            self.args[self.key] = v
+            self.ok = self.ok and ok
+            if then:
+                self._body()
+            return
         if self.vmode == 'typed' and self.types != {'string'}:
             v = coerce(raw, self.types)
         elif self.vmode == 'strnull':

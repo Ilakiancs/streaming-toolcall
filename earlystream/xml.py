@@ -24,7 +24,7 @@ import json
 from dataclasses import dataclass
 
 from .core import WS, _Builder, _Region, Message
-from .jsonprefix import TypedViable
+from .jsonprefix import TypedViable, DeclaredValue, declared_mode
 
 PARAM_OPEN, FUNC_OPEN, FUNC_CLOSE, PARAM_CLOSE = '<parameter=', '<function=', '</function>', '</parameter>'
 TERMINATORS = [a + PARAM_CLOSE + b + c for a in ('', '\n') for b in ('', '\n') for c in (PARAM_OPEN, FUNC_CLOSE)] \
@@ -99,9 +99,10 @@ def esc(s: str) -> str:
 
 
 class XmlStream:
-    def __init__(self, spec: XmlSpec, generation_prompt: str | None = None, policy: str = 'strict', tools=None):
-        assert policy in ('strict', 'eager')
-        self.spec, self.policy = spec, policy
+    def __init__(self, spec: XmlSpec, generation_prompt: str | None = None, policy: str = 'strict', tools=None,
+                 contract: str = 'fallback'):
+        assert policy in ('strict', 'eager') and contract in ('fallback', 'declared')
+        self.spec, self.policy, self.contract = spec, policy, contract
         self.schemas = {t['function']['name']: ((t['function'].get('parameters') or {}).get('properties') or {})
                         for t in (tools or [])}
         self.b = _Builder()
@@ -262,9 +263,13 @@ class XmlStream:
         if not key:
             return self._malformed()
         self.key = key
-        self.vmode = value_mode(schema_types(self.props.get(key)))
+        types = schema_types(self.props.get(key))
+        self.vmode = value_mode(types)
+        if self.contract == 'declared' and declared_mode(types):
+            self.vmode = 'json'              # streams as its JSON text (jsonprefix.DeclaredValue)
         self.raw = []                        # released value characters
-        self.tv = TypedViable(schema_types(self.props.get(key))) if self.vmode == 'typed' else None
+        self.tv = TypedViable(types) if self.vmode == 'typed' else None
+        self.dv = DeclaredValue(types) if self.vmode == 'json' else None
         self.vstarted = False                # first character seen (one leading newline is markup)
         self.pend = ''                       # strnull: text held while it could still be null
         self.decided = False
@@ -292,6 +297,11 @@ class XmlStream:
 
     def _value_release(self, c: str):
         self.raw.append(c)
+        if self.vmode == 'json':
+            out = self.dv.feed(c)
+            if out and self.call_idx is not None:
+                self.b.add_args(self.call_idx, out)
+            return
         if self.vmode == 'typed':
             if self.tv.feed(c) or self.call_idx is None:
                 return
@@ -315,6 +325,17 @@ class XmlStream:
 
     def _close_param(self, terminator: str):
         raw = ''.join(self.raw)
+        if self.vmode == 'json':
+            ok, v, tail = self.dv.close()
+            if tail and self.call_idx is not None:
+                self.b.add_args(self.call_idx, tail)
+            self.args[self.key] = v
+            self.ok = self.ok and ok             # not JSON of a declared type: the call is malformed
+            if terminator.endswith(PARAM_OPEN):
+                self._begin_key()
+            else:
+                self._close_function()
+            return
         v = coerce(raw, schema_types(self.props.get(self.key)))
         self.args[self.key] = v
         if self.call_idx is not None:

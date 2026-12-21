@@ -1,0 +1,23 @@
+contract declared
+policy strict: fixtures 169
+format         fixtures  prefixes   late unsound fixtures w/ late
+dsml                 57     16336      0       0                0
+glm                  54     11987      0       0                0
+qwen3-xml            58     13554      0       0                0
+total               169     41877      0       0                0
+contract declared
+policy eager: fixtures 169
+format         fixtures  prefixes   late unsound fixtures w/ late
+dsml                 57     16336      0       0                0
+glm                  54     11987      0       0                0
+qwen3-xml            58     13554      0       0                0
+total               169     41877      0       0                0
+contract declared
+policy strict, 600 texts per format, seed 4242
+  dsml           texts   600 prefixes   182246 late     0 unsound-vs-bank     0
+  glm            texts   600 prefixes   116241 late     0 unsound-vs-bank     0
+  qwen3-xml      texts   600 prefixes   111955 late     0 unsound-vs-bank     0
+policy eager, 600 texts per format, seed 4242
+  dsml           texts   600 prefixes   182246 late     0 unsound-vs-bank     0
+  glm            texts   600 prefixes   116241 late     0 unsound-vs-bank     0
+  qwen3-xml      texts   600 prefixes   111955 late     0 unsound-vs-bank     0
