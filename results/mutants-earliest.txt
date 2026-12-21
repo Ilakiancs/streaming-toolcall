@@ -13,6 +13,3 @@ trailing whitespace emitted early          early      eager     91/112       0  
 no content marker holdback                 early      strict    32/112       0   14244  caught
 no content marker holdback                 early      eager     32/112       0   14244  caught
 missed 0
-
-(This run started before the bank gained "JSON closer + marker" witnesses (eval/earliest.py); later mutants may have
-loaded the extended bank. Extra witnesses can only lower the bank glb toward E, so a caught late mutant stays caught.)

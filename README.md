@@ -57,7 +57,7 @@ under a `strict` and an `eager` policy. `earlystream/vllm_plugin.py` registers t
 
 ## Setup
 
-The parser and the checks need only CPython 3.12 or later. The reference fixtures are those of
+The parser and the checks on fixtures and random texts need only CPython 3.12 or later. The reference fixtures are those of
 [CanIToolCall](https://github.com/redd34/canitoolcall) (Apache-2.0), fetched at the pinned commit:
 
 ```sh
@@ -65,8 +65,12 @@ git clone https://github.com/redd34/canitoolcall vendor/canitoolcall
 git -C vendor/canitoolcall checkout 6e43d2b24f021ae9444ef61c1f87dd42e7f599e4
 ```
 
-Engine comparisons run vLLM 0.34.0 and SGLang 1.0.0 from their wheels in virtual environments under `.engines/`
-(`bench/fetch_engines.sh`).
+Engine comparisons run vLLM 0.34.0 and SGLang 1.0.0 from their wheels, each in a virtual environment under
+`.engines/` with the dependencies pinned in `bench/requirements-{vllm,sglang}.txt`. `bench/fetch_engines.sh`
+downloads and verifies the wheels and creates both environments (it needs [uv](https://github.com/astral-sh/uv)).
+Scripts that read model outputs by token, including the certification of the generated outputs, need the model
+tokenizers, and run with `.engines/venv-vllm/bin/python`; the pinned tokenizer revisions are downloaded from
+Hugging Face on first use.
 
 ## Reproducing the paper
 
@@ -78,7 +82,7 @@ Engine comparisons run vLLM 0.34.0 and SGLang 1.0.0 from their wheels in virtual
 | Table 2, declared contract | `python3 -I eval/contract_impact.py`, `eval/declared_check.py` | `results/contract-impact.txt` |
 | Table 3, value lengths | `python3 -I eval/typed_lengths.py` | `results/typed-lengths.md` |
 | Table 4, mutants | `python3 -I eval/mutants_earliest.py`, `eval/mutants_declared.py` | `results/mutants-*.txt` |
-| Table 5, certification | `eval/earliest.py strict` and `eager`, `eval/earliest_fuzz.py`, `eval/earliest_heldout.py` | `results/earliest-*.txt` |
+| Table 5, certification | `eval/earliest.py strict` and `eager`; `eval/earliest_fuzz.py 300 777` and `600 4242`; `eval/earliest_heldout.py` (`HELDOUT_SET=qwen`, `glm`, `dsml`) | `results/earliest-*.txt` (seed 777 in `earliest-fuzz-777.txt`) |
 | RQ1, held-out evaluation | `heldout/evaluate.py`, `heldout/triage.py`, `heldout/dsml_reference_check.py` | `heldout/README.md`, `results/dsml-reference-check.txt` |
 | Table 6, Figure 2 | `bench/engines_earliest.py`, then `analysis/engines_earliest.py` and `analysis/delay_distribution.py` | `results/engines-earliest*.md` |
 | RQ2, several tokens per delta | `bench/chunking.py reference`, `vllm`, `sglang` | `results/chunking-*.txt` |
