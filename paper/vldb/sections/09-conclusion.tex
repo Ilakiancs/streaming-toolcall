@@ -1,0 +1,11 @@
+\section{Conclusion}\label{sec:conclusion}
+
+``As early as possible, and no earlier'' can be defined, checked and met for streaming tool-call parsing. The
+definition separates two kinds of delay that look the same from outside. Some delay is inherent: five features of
+current formats force it on every parser, together with memory linear in the payload, and at least one of them, the
+string fallback for typed values, can be removed at almost no cost on real outputs. The rest belongs to
+implementations, and a checker finds it: in our own parser it found five lateness bugs, and in production engines it
+measures how much is left on the table. vLLM is close to the bound; SGLang holds whole XML values and whole DeepSeek
+calls. Measuring against the bound also exposed errors that are not about timing: both engines report calls that the
+model never finished as finished ones, and SGLang trims DeepSeek string values. A per-call completeness bit, decided as
+early as the bound allows, would let clients act on finished calls at once and never on unfinished ones.

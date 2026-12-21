@@ -91,7 +91,8 @@ SGLang & Hermes & 37/44 & 0 / 0 & 1.1 / 7 \\
 
 Table~\ref{tab:fixtures} gives the delays on the fixtures and Figure~\ref{fig:delays} their distribution on the
 generated outputs. Neither engine ever showed a partial or wrong name, or value text that it later contradicted,
-on any input: both are sound in the sense of Definition~\ref{def:earliest}. They differ in how late they are.
+on any input: on the fields we measure, both are sound in the sense of Definition~\ref{def:earliest}. They
+differ in how late they are.
 
 vLLM is at the bound almost everywhere. On the generated outputs its value characters are a mean of 0.1--0.2 tokens
 late in every format, and at most 1.2\% of them are more than two tokens late (Figure~\ref{fig:delays}); names are
@@ -100,7 +101,7 @@ XML \code{anyOf} values), which appear only once the \emph{next} parameter start
 fixtures. These are the values that feature~3 makes late for every parser under the fallback contract, but vLLM holds
 them past their close.
 
-SGLang is late by design in three formats. It holds Qwen3 XML values whole: on the generated outputs a value
+SGLang is late in four formats. It holds Qwen3 XML values whole: on the generated outputs a value
 character appears a mean of 58 tokens after the reference shows it, and up to 313; on the fixtures, a 1,609-token
 \code{content} argument appears in one piece. It holds whole calls in DeepSeek~V3 and DSML: its detector emits nothing
 for a DSML \code{invoke} until the invoke has closed, so a name appears a median of 31 tokens late on the generated
@@ -162,11 +163,14 @@ provides exactly this.
 
 Earliness is a latency benefit for the client; the parser's cost is a throughput cost for the server, because both
 engines parse synchronously in the API server's event loop. We first time the parsers alone on one \code{write_file}
-call whose content is 64~KB of code-like text, replayed one token per delta on an Apple M4. \es{} takes 0.036--0.038~s
-in Hermes and DeepSeek~V3/V3.1, against 1.70--7.98~s for vLLM's parsers and 17--258~s for SGLang's. Both engines
-re-parse the accumulated text on every delta, so their cost per token grows with the output: late in the stream a token
-costs vLLM 100--472~µs and SGLang up to 21~ms in Hermes, against a flat 1.4~µs for \es{}. vLLM's newer parsers for GLM
-and DSML are linear, taking 0.165 and 0.218~s through the serving path against 0.08~s for \es{}.
+call whose content is 64~KB of code-like text, replayed one token per delta on an Apple M4. In Hermes and
+DeepSeek~V3/V3.1, \es{} takes 0.036--0.038~s, against 1.70--7.98~s for vLLM's parsers and 17--258~s for SGLang's.
+These parsers re-parse the accumulated text on every delta, so their cost per token grows with the output: late in
+the stream a token costs vLLM 100--472~µs and SGLang up to 21~ms in Hermes, against a flat 1.4~µs for \es{}. The
+quadratic cost is specific to them. vLLM's newer \code{ParserEngine} parsers for Qwen3 XML, GLM and DSML are linear;
+for GLM and DSML they take 0.165 and 0.218~s through vLLM's serving path, which beats \es{} as a plugin in the same
+path (0.231 and 0.249~s), although \es{} alone takes 0.077~s. Our throughput comparison below is therefore against
+vLLM's Hermes parser only.
 
 \input{figures/fig-server}
 

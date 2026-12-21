@@ -1,0 +1,40 @@
+\section{Related Work}\label{sec:related}
+
+\para{Streaming tool-call parsers.} Besides the parsers of vLLM and SGLang measured here, several libraries parse
+tool calls as they stream. llm-dialects provides hand-written, character-at-a-time parsers for 14 dialects, claims
+minimal holdback, chunk invariance and arguments that concatenate to valid JSON, and tests every split point over 222
+cases~\cite{llmdialects}. Hugging Face Transformers describes each model's output with a declarative response
+template, and its streaming parser holds back partial end markers and casts arguments by schema~\cite{hfresponseparsing}.
+llama.cpp derives a PEG parser from the chat template by rendering probe pairs and diffing them, and its
+documentation states no streaming guarantee~\cite{llamacppautoparser}. None of them defines when output is decided, or
+checks that it is shown at that point; our definition and checker apply to any of them.
+
+\para{Correctness and security of engine parsers.} CanIToolCall collects fixtures, per-family notes and a proposed
+recovery contract for tool-call parsing, and is our reference semantics~\cite{canitoolcall}. CallDiff shows that
+SGLang's streaming tool parsers diverge across token boundaries and can drop calls before an authorization gate, and
+fixes this by buffering tool calls until the end of the stream~\cite{calldiff}. In our terms that fix trades the
+earliest bound for whole-turn authorization, and by Proposition~\ref{prop:memory} it pays memory as well as latency.
+A parser whose state depends only on the characters read is chunk-invariant by construction, so it cannot have the
+token-boundary divergences CallDiff measures, and by Proposition~\ref{prop:free} its stream never contradicts its own
+batch result.
+
+\para{Earliest query answering.} Our definition transfers earliest query answering from streamed trees to tool
+calls. For queries over streamed XML or JSON, an answer is output as soon as it is selected however the document
+ends; Gienieczko et al.\ show that MSO-definable unary queries can be answered earliest with constant update time,
+that some queries need memory linear in the input, and that earlier work restricts attention to queries whose delay and
+concurrency can be bounded~\cite{eqastreamed}. Gauwin, Niehren and Tison define the delay and concurrency (the number
+of undecided candidates) of a query, and show that whether either is bounded is decidable in polynomial time for queries
+given by deterministic automata: on words by a direct construction and by reduction to automaton ambiguity, on trees
+by reduction to the bounded valuedness of recognisable relations~\cite{gnt2011}. Our delay is theirs, for output
+characters instead of selected nodes, and our $\Cont(p)$ is their universal schema. We differ in two ways. Our output
+is a growing message under a semantics that includes recovery from malformed input, not a set of nodes; and our
+semantics track JSON nesting and declared types, so they are not finite-state, and we give a sufficient condition and
+lower bounds by witness pairs instead of a decision procedure. Their bounded delay implies bounded concurrency but not
+the converse, since a candidate costs a pointer; for a message transformation, an undecided character must be stored,
+and the two coincide (Proposition~\ref{prop:memory}).
+
+\para{Sequential transducers.} Emitting output as early as possible is the normal form behind the minimisation of
+sequential transducers, and Choffrut's bounded-variation theorem characterises the string functions a subsequential
+transducer can compute~\cite{mohri1997,choffrut1978}. Tool-call semantics are not finite-state and produce structured
+messages, not strings, so we use the theorem only to place the five unbounded features (\S\ref{sec:features}), and
+check the bound per prefix instead of obtaining it by construction.

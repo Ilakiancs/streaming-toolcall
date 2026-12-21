@@ -1,0 +1,15 @@
+\appendix
+\section{Artifact}\label{sec:artifact}
+
+The artifact contains the parser, the checker, the generated outputs with their token ids, every result file, and the
+scripts that produce each table and figure. The parser is \code{earlystream/}, the checker \code{eval/earliest.py}, the
+mutants \code{eval/mutants_earliest.py} and \code{eval/mutants_declared.py}, and the delay and memory checks of
+\S\ref{sec:delay} \code{results/delay-scaling.txt}, \code{results/holdback-check.txt} and
+\code{results/memory-witness.txt}. The generated outputs are in \code{heldout/}, with the scripts that produced them;
+the engine replays are \code{bench/engines_earliest.py} and \code{analysis/engines_earliest.py}, and
+Figure~\ref{fig:delays} is \code{analysis/delay_distribution.py}. The server runs are \code{bench/server/} and
+\code{results/server-ab-modal*/}.
+
+The Qwen outputs were generated on an Apple M4 GPU; the GLM outputs on one L40S on Modal (399~s); the DeepSeek
+outputs on Fireworks' serverless endpoint \code{deepseek-v4p1-flash} on 22 Dec 2026, for US\$0.15 (258,176 input and
+60,055 output tokens). The two H100 runs on Modal cost US\$1.29 and US\$1.20.

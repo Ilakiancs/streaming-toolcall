@@ -1,46 +1,23 @@
 \section{Limitations}\label{sec:limits}
 
-\begin{itemize}
-\item
-  \textbf{Certification is per prefix, not a proof for all inputs.} It covers the fixtures and 6,300
-  random texts. A new kind of input could expose lateness the bank cannot see; every candidate so far was either
-  fixed or explained.
-\item
-  \textbf{Proposition 2 is a sufficient condition, not a characterisation.} That the regions of Hermes, DeepSeek,
-  Qwen3 XML, GLM and DSML satisfy (H1) and (H2) is argued from the formats' specs. Its conclusion is checked
-  bounded-exhaustively (§3.2), up to three marker-prefix atoms per body plus random longer bodies. That check is not
-  a proof for unbounded inputs. The five unbounded features are the ones in these seven formats; another format could
-  add another. The lower bounds (§3.3) are proofs, by witness pairs.
-\item
-  \textbf{Delay is measured on synthetic inputs} with a recognisable payload. On real outputs there is no alignment of
-  output to input characters, so fixture-level numbers are lag (\texttt{results/\allowbreak{}lag.\allowbreak{}txt}), with the caveat of §3.1.
-\item
-  \textbf{The semantics is CanIToolCall's contract,} with our choices where it is silent: \texttt{None} for a string-or-null
-  value reads as null, and an empty boolean value is ``\,``. A different contract gives a different E. The method
-  carries over; the numbers do not. The declared contract (§3.5) is ours. It is not part of CanIToolCall, and the
-  engines in §6 do not implement it.
-\item
-  \textbf{What the declared contract changes was measured on three models' outputs} (Qwen3.5-0.8B, GLM-4.6V-Flash and
-  DeepSeek V4.1 Flash, 352 each) and the fixtures. A model that writes typed values in a looser form than CanIToolCall's coercion accepts would lose calls
-  that the fallback keeps as strings.
-\item
-  \textbf{Engine measurement:} fixtures in six formats and real outputs of four models (two small Qwen models,
-  GLM-4.6V-Flash, 10B, and DeepSeek V4.1 Flash) in four formats, with no reasoning parser and tool calls only. Delays
-  are in tokens of the respective tokenizers. There are no real DeepSeek V3/V3.1 outputs. GLM sampling used the
-  model's own top-k 2, so its outputs are less varied than the Qwen ones. The DeepSeek outputs come from a hosted
-  endpoint: we pin the encoder and tokenizer and keep the returned token ids, but the served weights are known only by
-  the provider's model id.
-\item
-  \textbf{End-to-end:}
+\para{Certification is per prefix.} The certificates cover every prefix of the inputs in Table~\ref{tab:coverage}, not
+all inputs. A new kind of input could expose lateness that the witness bank cannot see; every candidate so far was
+either a bug, since fixed, or a gap in the bank, since filled. Likewise, that the regions of five formats satisfy
+(H1) and (H2) is argued from their specifications and checked bounded-exhaustively (\S\ref{sec:sufficient}), which
+is not a proof for unbounded inputs; the lower bounds of \S\ref{sec:features} are proofs. The five unbounded features
+are those of these seven formats, and another format could add another.
 
-  \begin{itemize}
-    \item
-    One model (0.6B, so decode is fast and the API server is stressed early) and one workload.
-  \item
-    One T4 run and two H100 runs. The H100 gain over Hermes was +18.5\% in one run and +24.4\% in the other: its
-    direction replicated, its size did not.
-  \item
-    Compared against vLLM's older Hermes parser only. vLLM's newer ParserEngine parsers were faster than the
-    earlystream plugin in our standalone head-to-head and were not measured in the server.
-  \end{itemize}
-\end{itemize}
+\para{The reference semantics.} $\M$ is CanIToolCall's contract, with our choices where it is silent: \code{None} for
+a string-or-null value reads as null, and an empty boolean value as the empty string. A different contract gives a
+different $\Earl$; the method carries over, the numbers do not. The declared contract is our proposal, not part of
+CanIToolCall, and no engine implements it. Its impact was measured on the outputs of three models and on the
+fixtures; a model that writes typed values in a looser form than CanIToolCall's coercion accepts would lose calls
+that the fallback keeps as strings.
+
+\para{The measurements.} Delay is measured in tokens of each format's tokenizer, on fixtures in six formats and on
+outputs of four models in four formats, with tool calls only. The models are small or mid-sized; there are no real
+DeepSeek~V3/V3.1 outputs; GLM sampling used the model's own top-k of 2, so its outputs vary less than the others; and
+the DeepSeek outputs come from a hosted endpoint, where we pin the encoder and tokenizer and keep the returned token
+ids, but know the served weights only by the provider's model id. The end-to-end measurement uses one model and one
+workload, chosen so that decoding is fast and the API server is stressed early. It compares \es{} with vLLM's Hermes
+parser only, in one T4 run and two H100 runs; the direction of the gain replicated, its size did not.

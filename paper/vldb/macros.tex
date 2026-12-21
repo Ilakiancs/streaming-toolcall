@@ -36,3 +36,6 @@
 
 % --- run-in paragraph heading (acmart's \paragraph adds a large gap) ----------------------------------------------
 \newcommand{\para}[1]{\par\smallskip\noindent\textbf{#1}\enspace}
+
+% --- line breaking: long model names and code break lines that cannot be hyphenated ---------------------------------
+\AtBeginDocument{\setlength{\emergencystretch}{3em}}

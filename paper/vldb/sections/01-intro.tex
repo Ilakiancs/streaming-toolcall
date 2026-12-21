@@ -17,7 +17,7 @@ such contradictions are frequent: CallDiff finds 1,023 streaming divergences in 
 SGLang~0.5.23, and shows that they can turn into authorization bypasses~\cite{calldiff}. A parser that shows text
 \emph{too late} never contradicts itself, but its client waits: after $p_3$ the file's content is decided up to
 \code{print(1}, yet nothing of the call is visible until \code{</tool_call>} arrives. CallDiff's own fix is of
-this kind; it buffers tool-call text until the end of the stream, and leaves its cost unmeasured.
+this kind: it buffers tool calls until the end of the stream.
 
 Between these two failures there should be an optimum, but no engine or library states one. llm-dialects promises
 ``nothing emitted that might be taken back'' and that a split marker ``is held, minimally, until it is

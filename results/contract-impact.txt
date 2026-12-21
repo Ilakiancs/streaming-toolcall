@@ -5,3 +5,7 @@ held-out Qwen3.5-0.8B outputs (Qwen3 XML): inputs strict 352, eager 352; results
 held-out typed values (non-string declared type) in strict-parsed calls: 180, falling back to a string: 2
     ('set_alarm', 'repeat', ['boolean'], '')
     ('set_alarm', 'repeat', ['boolean'], '')
+held-out glm-4.6v-flash.jsonl: inputs strict 352, eager 352; results differ: strict 0, eager 0
+  typed values in strict-parsed calls: 159, falling back to a string: 0
+held-out deepseek-v4.1-flash.jsonl: inputs strict 352, eager 352; results differ: strict 0, eager 0
+  typed values in strict-parsed calls: 144, falling back to a string: 0
