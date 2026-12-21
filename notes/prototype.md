@@ -286,3 +286,18 @@ DSML 0.080 s).
 - Typed values in practice are short: median 1.5–4 characters, max 51–100 (`results/contract-impact.txt`, paper §3.5).
   So the "costly one in practice" wording in §3.4 was wrong and is gone: the unbounded delay applies to short values
   except objects and arrays.
+
+## Gauwin–Niehren–Tison, journal version, read (21 Dec 2026)
+
+The user downloaded the journal preprint (Elsevier, 6 Sep 2010, 52 pp.; the PDF is not in the repo). Read in full.
+What it changed in the paper:
+- Our E(p) is their "sufficient for selection" (Def. 3) with the universal schema; their delay (§4.2) is our
+  release − read. Their schemas = grammar-constrained decoding for us (smaller C(p), larger E): new bullet in §3.4.
+- Prop. 13 / Thm. 4: on words, unbounded delay iff a cycle through unsafe states; our witness pairs pump such a
+  cycle. Noted in §3.3, without claiming their algorithm applies (our semantics are not finite-state).
+- Prop. 6: bounded delay implies bounded concurrency, not conversely; their counterexample has the shape of our
+  strict and Llama features. For an output transformation, undecided characters must be stored, so delay and
+  memory coincide: Proposition 3 (new), premises checked on the parser (`eval/memory_witness.py`).
+- First version of the Prop. 3 proof compared total message lengths; messages are ordered field by field, so the
+  hypothesis is now "same length in every field" and the script checks it.
+- The published Information and Computation version is still not compared with the preprint.

@@ -1,0 +1,7 @@
+feature                        policy payloads  same shown after p_u  distinct, same shape     shown  certified (12 sampled)
+strict policy                  strict     1024  yes                  yes                       [0]    yes
+whitespace trimming            eager      1024  yes                  yes                       [2]    yes
+typed value, string fallback   eager      1024  yes                  yes                       [6]    yes
+recovery rule 1                eager      1024  yes                  yes                       [8]    yes
+end-of-stream decision         eager      1024  yes                  yes                       [0]    yes
+premises hold for all five

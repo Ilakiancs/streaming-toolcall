@@ -19,7 +19,8 @@ bounded delay: bounded lookahead to find where a region ends, and per-character 
 formats, delay is bounded by marker length except where one of five features breaks the condition: the strict
 policy, whitespace trimming, typed values with a string fallback, recovery rules that reinterpret text already read,
 and end-of-stream decisions (Llama). For each we give a pair of continuations proving that no parser can do better,
-and each pair violates Choffrut's bounded variation. The typed-value feature can be removed: in a contract where the
+and each pair violates Choffrut's bounded variation. Because an undecided character must be stored, each feature
+also forces memory linear in the payload on every sound parser. The typed-value feature can be removed: in a contract where the
 declared type alone decides how a value is read, every typed value streams with delay 0, and on 352 real model
 outputs only 2 results change. (3) A checker certifies earliestness prefix by prefix, using continuations as
 witnesses. On our parser it found five lateness bugs, one of them unbounded, and a crash, all now fixed. The parser
@@ -60,7 +61,8 @@ recovery contract, and make it explicit.
    (§2). The observation that soundness against a parser's own batch result is free, so both properties need a
    fixed reference, and lateness can hide in truncation semantics (§2.3).
 2. Where delay comes from (§3): a sufficient condition for bounded delay (Proposition 2), and five features of
-   current formats that break it. For each, a pair of continuations proves the lower bound for every parser.
+   current formats that break it. For each, a pair of continuations proves the lower bound for every parser, and the
+   same pair forces memory linear in the payload (Proposition 3).
    Under the fallback rule, every non-string argument of Qwen3 XML, GLM and DSML waits for its close. We give and
    implement a contract without the fallback, under which they stream, and measure what it changes (§3.5).
 3. A checker that certifies earliestness at each prefix with witness continuations, validated with planted-late
@@ -92,6 +94,10 @@ A streaming parser S, which shows S(p) after reading p, is **sound** if S(p) ⊑
 if S(p) = E(p) for every p. An earliest parser is automatically chunk-invariant: S(p) depends on p only, not on how
 p was split into deltas.
 
+C(p) is the set of *all* strings. In the terms of Gauwin, Niehren and Tison, this is the universal schema: they
+restrict continuations to the documents a schema allows [GNT 2011, Def. 3, §4.4]. A smaller set of continuations
+can only make E larger. Grammar-constrained decoding is such a schema, and §3.4 returns to it.
+
 Two policies give two semantics, and so two optima. Under **strict**, a call exists only once its own close marker
 arrives. Unfinished or malformed calls are not calls, as CanIToolCall's recovery contract requires. Under
 **eager**, a call is committed once its name is complete and its arguments stream. A call that ends unfinished is
@@ -119,8 +125,9 @@ is sound by Proposition 1 and passes every stream-equals-batch test; against the
 
 Take a text x. A character read at prefix length j is *released* at the first i ≥ j at which the earliest output
 E(x[:i]) contains its contribution to the message, and its delay is i − j. This is the delay of earliest query
-answering: the number of events between the point where a candidate is complete and the first point where it can
-be selected [GNT-slides]. A format and policy has *bounded delay* if one k bounds the delay of every character of
+answering. Gauwin, Niehren and Tison count, for an answer, the events from the one at which it is complete onward at
+which it is not yet selected in every continuation [GNT 2011, §4.2]. Read event j counts and release event i does
+not, so their count is our i − j. A format and policy has *bounded delay* if one k bounds the delay of every character of
 every input. Delay is a property of the semantics, since an earliest parser releases each character exactly when E
 does.
 
@@ -195,6 +202,41 @@ differ by a continuation of fixed length, so they stay within a constant d of ea
 content-first encoding of messages, their outputs are at distance at least n. Unbounded inherent delay is the
 streaming face of unbounded variation.
 
+**The automaton form.** For queries on words given by deterministic automata, delay is unbounded exactly when a cycle
+of the automaton passes only through states that are not yet safe for selection. In that case a word pumps the
+cycle, and otherwise the delay is the longest path through such states [GNT 2011, Prop. 13, Thm. 4]. Each pair above
+has this shape. It repeats one unit (x, a space, a digit) in a state where neither completion is ruled out yet. Our
+semantics track JSON nesting and declared types, so they are not finite-state, and the algorithm does not apply to
+them directly.
+
+**Unbounded delay is unbounded memory.** In node selection the two come apart. A query that selects the first letter
+of every word ending in `b` has unbounded delay but only one undecided candidate at a time [GNT 2011, after Prop.
+6]. That is the shape of features 1 and 5. A candidate there costs one pointer. Here an undecided character has to
+be stored, so the two coincide.
+
+**Proposition 3.** Model a streaming parser as a machine whose output delta for each input depends only on its state
+and that input. Take a prefix q, a continuation c, and a set of payload characters Σ. Suppose that for all u ∈ Σⁿ:
+- E(q·u) is the same message W;
+- the messages M(q·u·c) are pairwise distinct and have the same *shape*: the same length in every field (content,
+  reasoning, number of calls, each call's name and arguments).
+
+Then every sound streaming parser whose final output is M has at least |Σ|ⁿ different states after the prefixes q·u.
+That is, it needs n·log₂|Σ| bits of memory.
+
+*Proof.* Suppose q·u and q·u′ lead to the same state, with u ≠ u′. Then reading c and finishing appends the same
+delta Δ to both, so the final messages are S(q·u)·Δ and S(q·u′)·Δ. They have the same shape, so S(q·u) and S(q·u′)
+have the same length in every field. Both are prefixes of W (soundness), so they are equal field by field. Then
+the final messages are equal, which contradicts distinctness. ∎
+
+The five pairs of this section meet the hypotheses with |Σ| = 2, each payload character rendering as one character
+(`eval/memory_witness.py`, all 1,024 payloads at n = 10, sampled inputs certified earliest). So whitespace
+trimming, typed values with a fallback, recovery rule 1, Llama's end-of-stream rule and the strict policy each force
+every correct parser to buffer the payload itself:
+- **Strict.** Every correct parser buffers each call until its close. CallDiff's fix, which holds calls to the end
+  of the stream, pays this memory and more.
+- **Bounded delay.** A parser at the bound of a format with bounded delay k holds at most k undecided characters at
+  any time, beyond its own nesting and type state.
+
 ### 3.4 Table 1, and what it means for format design
 
 Every input below is certified earliest by the checker (§4) in both policies, so the numbers belong to the format,
@@ -231,6 +273,10 @@ The unbounded classes are design choices, and each has a streamable alternative:
   once. That rule decides within one marker length of the call-close, so it keeps (H1).
 - **Strict** is a policy, not a format: it buys "a call exists only when complete" with a delay of the call's
   length.
+- **Constrained decoding is a schema** (§2.2). If a grammar guarantees well-typed values, the fallback never
+  applies, so typed values become as streamable as under the declared contract of §3.5. The strict pair needs a
+  stream that ends inside a call. A decoder can still be cut there by a token limit, so a grammar removes that pair
+  only if a cut call is excluded too. We have not measured engines under constrained decoding.
 
 ### 3.5 A streamable typed-value contract
 
@@ -540,11 +586,18 @@ trip. The cause is still open: more Python work per token in the event loop, but
   constant update time [EQA-streamed]. We apply the same criterion to a streaming *transformation* whose output is a
   growing message, with a semantics that includes recovery from malformed input. They show that some queries need
   memory linear in the input, and note that the earlier line of work restricts attention to queries where delay and
-  concurrency can be bounded. That earlier line, by Gauwin, Niehren and Tison, defines delay and concurrency for
-  earliest query answering. For queries given by deterministic automata, it decides bounded delay in polynomial time
-  by reduction to automaton ambiguity, and to valuedness of recognisable tree relations [GNT-slides]. Our delay is
-  theirs, applied to output characters instead of selected nodes. Our semantics are not finite-state, so we give a
-  sufficient condition and lower bounds instead of a decision procedure.
+  concurrency can be bounded.
+- **Bounded delay and concurrency.** Gauwin, Niehren and Tison define the delay and concurrency (undecided
+  candidates) of a query. They show that both are bounded-or-not decidable in polynomial time for queries given by
+  deterministic automata [GNT 2011].
+  - On words, delay is computed by a direct construction and concurrency by reduction to automaton ambiguity.
+  - On trees, both go by reduction to the bounded valuedness of recognisable relations, for concurrency at a fixed
+    arity.
+  - Our delay is theirs, for output characters instead of selected nodes, and our C(p) is their universal schema.
+  - Our semantics are not finite-state, so we give a sufficient condition (Proposition 2) and lower bounds by
+    witness pairs instead of a decision procedure.
+  - Their bounded delay implies bounded concurrency, but not the converse. For an output transformation the two
+    coincide (Proposition 3).
 - **Sequential transducers.** Output as early as possible is the normal form behind the minimisation of sequential
   transducers, and Choffrut's bounded-variation theorem says which string functions a subsequential transducer can
   compute [Mohri 1997]. Tool-call semantics are not finite-state: they track JSON nesting and declared types. They
@@ -554,7 +607,8 @@ trip. The cause is still open: more Python work per token in the event loop, but
 ## 10 Conclusion
 
 "As early as possible, and no earlier" can be defined, checked and met for tool-call streaming. Once it is defined,
-the remaining delays separate cleanly. Some are inherent. Five features of current formats force them, and at least
+the remaining delays separate cleanly. Some are inherent, and cost every parser memory as well as latency. Five
+features of current formats force them, and at least
 one of them, the string fallback for typed values, can be removed: without it every typed value streams, and on real
 outputs almost nothing else changes. Others belong to implementations, and a checker finds those. Production engines
 leave some of each on the table: SGLang holds whole XML values and whole DeepSeek calls, and vLLM holds typed
@@ -567,9 +621,11 @@ streams are many.
   v2, 18 Dec 2026.
 - [EQA-streamed] M. Gienieczko, M. Muñoz, F. Murlak, C. Paperman. *Earliest query answering over streamed trees.*
   arXiv:2606.07408v1, 5 Jun 2026. (Full text read; the HTML version has no reference list.)
-- [GNT-slides] O. Gauwin, J. Niehren, S. Tison. *Bounded Delay and Concurrency for Earliest Query Answering.* Talk
-  slides, LATA 2009 (labri.fr/perso/ogauwin). Slides read; the paper itself (LATA 2009, LNCS 5457, pp. 350–361) and
-  the journal version (*Information and Computation* 209(3), 2011) **not read**: HAL refused automated access.
+- [GNT 2011] O. Gauwin, J. Niehren, S. Tison. *Queries on XML Streams with Bounded Delay and Concurrency.* Journal
+  version of the LATA 2009 paper (LNCS 5457, pp. 350–361), which it extends. Read in full as the preprint submitted
+  to Elsevier, dated 6 Sep 2010, 52 pages. The published version in *Information and
+  Computation* (2011) was not compared with it; check the volume, pages and any changes before submission. The LATA
+  version itself was not read.
 - [llm-dialects] cB-Sigma/llm-dialects, README (Apache-2.0), read 21 Dec 2026. (README only; code not read.)
 - [HF] Hugging Face transformers, *Response Parsing* documentation (v5.27.0 links), read 21 Dec 2026.
 - [llama.cpp] ggml-org/llama.cpp, `docs/autoparser.md`, read 21 Dec 2026.
@@ -581,7 +637,8 @@ streams are many.
 
 ## Before submission
 
-- Read the Gauwin–Niehren–Tison paper and journal version (HAL blocks automated access; a manual download works).
+- Check the published *Information and Computation* version of [GNT 2011] against the preprint we read, and cite
+  its volume and pages.
 - Check (H1)/(H2) mechanically from each format spec, instead of arguing them by hand.
 - Decide whether to propose the declared typed-value contract (§3.5) to CanIToolCall's maintainers, with its
   measurements. That would mean contacting them: the authors' decision.
