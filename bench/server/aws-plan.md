@@ -44,12 +44,13 @@ free, but it is a request to AWS and needs your approval; approval time is AWS's
   an AWS support case, status CASE_OPENED.
 * AMI: Deep Learning Base OSS Nvidia Driver GPU AMI (Ubuntu 24.04) 20261218, `ami-0f3444b701cb8ef7c` (via SSM
   parameter), 75 GB root. g6e.xlarge is offered in us-east-1a–d.
-* **The region has no VPC, subnet or internet gateway.** The instance needs outbound internet (PyPI, Hugging Face).
-  Proposed: one temporary tagged VPC (10.42.0.0/16), one public subnet, an internet gateway with a default route, and
-  a security group with no inbound rules. All free. Deleted after the run. Not created yet; needs the user's OK.
-* Change from the plan above: results go up through presigned S3 PUT URLs (`bench/server/aws_userdata.sh`) instead
-  of an instance profile, so the instance holds no AWS identity at all. The 113 KB script is fetched from the
-  bucket through a presigned GET URL and SHA-256 checked before it runs.
+* The region had no VPC. With the user's OK, a tagged temporary network was created: VPC 10.42.0.0/16, one public
+  subnet in us-east-1a, an internet gateway with a default route, and security group `serverab-no-inbound` (no
+  inbound rules). All are free and listed for deletion in `aws_launch.json`.
+* Presigned URLs from this tool expire after 15 minutes, too short for the run, so the design went back to the
+  instance profile in the approved plan. `serverab-ec2` may only `GetObject` the script and `PutObject` under
+  `out/` in bucket `{BUCKET}` (private, public access blocked, SSE-S3). The script's SHA-256 is pinned
+  in the user-data. `RunInstances` DryRun passed; the launch waits only on the quota.
 
 ## Shutdown plan
 
@@ -58,4 +59,5 @@ free, but it is a request to AWS and needs your approval; approval time is AWS's
 3. The runner uploads the results zip to a new private S3 bucket and then runs `shutdown -h now`.
 4. I confirm the `terminated` state with `DescribeInstances` and confirm no volumes are left. After you have the
    results, I delete the bucket (with your OK).
-5. No IAM role (presigned URLs only), no SSH key and no inbound security-group rules.
+5. The instance profile can touch only that bucket's script and `out/`; IMDSv2 only; no SSH key and no inbound rules.
+6. Afterwards I delete the role, profile, bucket and network listed in `aws_launch.json`.

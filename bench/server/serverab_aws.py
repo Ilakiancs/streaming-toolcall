@@ -241,14 +241,11 @@ def archive(root, name):
             if p.is_file() and 'src' not in p.relative_to(root).parts[:1]:
                 z.write(p, p.relative_to(root))
     print('Saved', target, round(target.stat().st_size / 1e6, 2), 'MB', flush=True)
-    url = os.environ.get('SERVERAB_PUT_URL_PARTIAL' if name.endswith('-partial') else 'SERVERAB_PUT_URL')
-    if url:                              # AWS: presigned S3 PUT, so the instance holds no credentials
-        from urllib.request import Request
-        try:
-            with urlopen(Request(url, data=target.read_bytes(), method='PUT'), timeout=120) as r:
-                print('uploaded', target.name, r.status, flush=True)
-        except OSError as e:
-            print('upload failed', target.name, e, flush=True)
+    dest = os.environ.get('SERVERAB_S3')   # AWS: s3://bucket/out/, written with the instance profile
+    if dest:
+        r = sp.run(['aws', 's3', 'cp', '--only-show-errors', str(target), dest + target.name], text=True,
+                   stdout=sp.PIPE, stderr=sp.STDOUT, timeout=300)
+        print('uploaded' if r.returncode == 0 else 'upload failed', target.name, r.stdout[-500:], flush=True)
 
 
 def run_kaggle(seed=20261220):
