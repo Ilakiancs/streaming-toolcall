@@ -12,6 +12,7 @@ from earlystream.xml import schema_types
 
 XML = (r'<function=([^>\n]+)>(.*?)</function>', r'<parameter=([^>\n]+)>\n?(.*?)\n?</parameter>')
 GLMP = (r'<tool_call>([^\n<]+)(.*?)</tool_call>', r'<arg_key>(.*?)</arg_key>\s*<arg_value>(.*?)</arg_value>')
+DSML41 = (r'<｜DSML｜ invoke name="([^"]+)">(.*?)</｜DSML｜ invoke>', r'<｜DSML｜ parameter name="([^"]+)" string="[a-z]+">(.*?)</｜DSML｜ parameter>')
 
 
 def vals(recs, pat_fn, pat_val):
@@ -38,6 +39,8 @@ if __name__ == '__main__':
     row('held-out Qwen3.5-0.8B (Qwen3 XML)', [json.loads(l) for l in open(ROOT / 'heldout/qwen3.5-0.8b.jsonl') if l.strip()], XML)
     if (ROOT / 'heldout/glm-4.6v-flash.jsonl').exists():
         row('held-out GLM-4.6V-Flash (GLM)', [json.loads(l) for l in open(ROOT / 'heldout/glm-4.6v-flash.jsonl') if l.strip()], GLMP)
+    if (ROOT / 'heldout/deepseek-v4.1-flash.jsonl').exists():
+        row('held-out DeepSeek V4.1 Flash (DSML)', [json.loads(l) for l in open(ROOT / 'heldout/deepseek-v4.1-flash.jsonl') if l.strip()], DSML41)
     fx = [json.loads(l) for f in sorted(glob.glob(str(ROOT / 'vendor/canitoolcall/fixtures/*/*.jsonl'))) for l in open(f) if l.strip()]
     row('CanIToolCall fixtures, Qwen3 XML', [f for f in fx if f['family'] == 'qwen3-xml'], XML)
     row('CanIToolCall fixtures, GLM', [f for f in fx if f['family'] == 'glm'], GLMP)

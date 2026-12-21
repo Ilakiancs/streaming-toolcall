@@ -14,3 +14,11 @@
     e.g. vllm glm-4.6v-flash/p12-think-0: reported complete with keys ['path']
     e.g. vllm glm-4.6v-flash/p12-think-1: reported complete with keys ['path']
     e.g. vllm glm-4.6v-flash/p12-think-2: reported complete with keys ['path']
+== DeepSeek V4.1 Flash: 352 outputs, 45 with an unfinished call (45 at the token limit, 0 at an end token)
+  vllm   nonstream  none   0  complete  45 (of which dropped an argument  43, cut value   2; at an end token   0)  invalid JSON   0  error 0
+  vllm   stream     none   0  complete   2 (of which dropped an argument   0, cut value   2; at an end token   0)  invalid JSON  43  error 0
+  sglang nonstream  none  45  complete   0 (of which dropped an argument   0, cut value   0; at an end token   0)  invalid JSON   0  error 0
+  sglang stream     none  45  complete   0 (of which dropped an argument   0, cut value   0; at an end token   0)  invalid JSON   0  error 0
+    e.g. vllm deepseek-v4.1-flash/p12-think-0: reported complete with keys ['path']
+    e.g. vllm deepseek-v4.1-flash/p12-think-1: reported complete with keys ['path']
+    e.g. vllm deepseek-v4.1-flash/p12-think-2: reported complete with keys ['path']

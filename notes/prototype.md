@@ -316,3 +316,16 @@ What it changed in the paper:
 - Harness fix: after_think splits at the first </think> (vLLM reasoning parsers partition on it). 3 GLM outputs have
   a second </think> inside a value; no Qwen output has two, so Qwen results are byte-identical.
 - Declared contract: 0 of 352 GLM results change; 159 typed values all fit (eval/contract_impact.py, typed_lengths.py).
+
+## Held-out DeepSeek V4.1 Flash outputs (22 Dec 2026)
+
+- 352 outputs from Fireworks serverless `deepseek-v4p1-flash`, prompt rendered with DeepSeek's encoder and sent as
+  token ids; returned token ids kept. 110 s, US$0.15 at published rates. 320 with DSML, 62 cut at 448 tokens.
+- earlystream: 0 self-consistency failures; certified earliest on 203,108 prefixes (both policies); equals DeepSeek's
+  own decoder on all 290 finished outputs. Declared contract: 0/352 change, 144 typed values.
+- vLLM: 45 unfinished calls reported as calls (43 without the started argument; all at the limit, so finish_reason
+  is `length`); 1 `string="true"` "null" re-typed to null by the ParserEngine's schema coercion.
+- SGLang: `strip_string_param_value = True` (V3.2 detector, inherited by V4.1) trims 72 finished outputs' strings
+  (64 write_file final newline, 8 edit_file old/new_string indentation); 1 call dropped when only the final `>` of
+  `</｜DSML｜ calls>` was cut; holds whole invokes in streaming (names median 31 tokens late).
+- Bedrock was tried first and refused on both AWS accounts (support case, automated denial).
