@@ -21,15 +21,18 @@ policy, whitespace trimming, typed values with a string fallback, recovery rules
 and end-of-stream decisions (Llama). For each we give a pair of continuations proving that no parser can do better,
 and each pair violates Choffrut's bounded variation. Because an undecided character must be stored, each feature
 also forces memory linear in the payload on every sound parser. The typed-value feature can be removed: in a contract where the
-declared type alone decides how a value is read, every typed value streams with delay 0, and on 352 real model
-outputs only 2 results change. (3) A checker certifies earliestness prefix by prefix, using continuations as
+declared type alone decides how a value is read, every typed value streams with delay 0, and on 704 real outputs
+of two models only 2 results change. (3) A checker certifies earliestness prefix by prefix, using continuations as
 witnesses. On our parser it found five lateness bugs, one of them unbounded, and a crash, all now fixed. The parser
 is now certified earliest on all 63,162 prefixes of the 281 CanIToolCall fixtures and on about 1.3 million prefixes
 of random and corrupted inputs, in both policies. (4) Measured token by token against the bound on 255 fixtures,
 vLLM 0.34 is at or near it for most formats. SGLang 1.0 holds whole Qwen3-XML argument values (a mean of 671 tokens
-late) and whole DeepSeek V3 and DSML calls. On 699 real model outputs replayed on the models' own tokens, the same
-pattern holds: vLLM is within 0.2 tokens of the bound on average, and SGLang's XML values are 58 tokens late. On an H100 at 256 concurrent streams, the earliest parser gives more
-throughput than vLLM's Hermes parser in two runs: +18.5% and +24.4%.
+late) and whole DeepSeek V3 and DSML calls. On 1,051 real outputs of three models in three formats, replayed on
+the models' own tokens, the same pattern holds: vLLM is within 0.2 tokens of the bound on average, and SGLang's XML
+values are 58 tokens late. Both engines also report calls the model never finished as finished ones: vLLM's
+non-streaming parser returns all 28 unfinished GLM calls as calls, 24 of them without the argument being written.
+On an H100 at 256 concurrent streams, the earliest parser gives more throughput than vLLM's Hermes parser in two
+runs: +18.5% and +24.4%.
 
 ## 1 Introduction
 
@@ -338,12 +341,15 @@ What changes:
   number. Under the declared contract it was already streamed, so the incomplete call keeps it.
 - **Unchanged.** Results under the fallback contract are unchanged at every prefix of 2,381 inputs, against the
   parser before the contract was added.
+- **GLM.** On the 352 held-out GLM-4.6V-Flash outputs (§5.3) the declared contract changes no result in either
+  policy. All 159 typed values in their calls fit their declared type.
 
 How long typed values are in practice:
 
 | | values | typed | typed length median / max | string length median / max |
 |---|---|---|---|---|
 | held-out Qwen3.5-0.8B (Qwen3 XML) | 733 | 180 (25%) | 1.5 / 51 | 6 / 1,198 |
+| held-out GLM-4.6V-Flash (GLM) | 624 | 159 (25%) | 2 / 51 | 8 / 1,451 |
 | CanIToolCall fixtures, Qwen3 XML | 99 | 34 (34%) | 2 / 89 | 6 / 3,838 |
 | CanIToolCall fixtures, GLM | 75 | 16 (21%) | 4 / 100 | 6 / 2,999 |
 
@@ -469,6 +475,23 @@ The test caught one unsound rejection during development: a lone `+` for a `numb
   disagreements with vLLM and SGLang, all triaged by hand, 60 are engine errors and 14 are judgment calls. In 3,
   earlystream is weaker: the model stopped inside a value with no close tags, SGLang recovers the value, and
   earlystream rejects the call.
+- **Held out, GLM:** 352 outputs of GLM-4.6V-Flash (10.3B, MIT, revision `411bb4d`), generated after the parser was
+  frozen. The prompts and tools are the same, and so are temperature 0.8, top-p 0.95 and 448 new tokens; the model's
+  own generation config adds top-k 2 (`heldout/generate_glm_modal.py`; one L40S on Modal, 399 s). 298 outputs contain
+  call markup, in GLM-4.5 layout. There are 0 self-consistency failures in either policy. 32 outputs disagree with an
+  engine; we read all of them:
+  - 28 are calls the model never finished: 19 at the token limit, 9 ended by an end token. earlystream reports no
+    call (strict) or a call marked incomplete (eager). The engines' handling is in §6.
+  - 2 are values the model left open before `</tool_call>`. earlystream closes the value at `</tool_call>`, as
+    rule 1 of CanIToolCall's proposed recovery contract says. Both engines return the call without that argument,
+    which is the real-output counterpart of fixture `glm/glm47-missing-last-close-arg-value`.
+  - 1 puts call markup inside a value (the prompt asks for a note about markup). Neither reading recovers what the
+    model meant; we count it as a judgment call.
+  - 1 uses undeclared dotted keys (`filters.max_price`). SGLang's non-streaming parser reads their values as JSON,
+    the others as strings: a judgment call.
+  - The harness splits reasoning at the first `</think>`, as vLLM's reasoning parsers do. Three GLM outputs write a
+    second `</think>` inside a value; splitting at the last one, our first choice, hid those three calls from the
+    engines.
 - **Cost:** for one 64 KB call, total parser time is 0.036–0.038 s for Hermes and DeepSeek V3/V3.1, against 1.70–7.98 s
   for vLLM's parsers and 17–258 s for SGLang's. vLLM and SGLang re-parse the accumulated text on every delta, so their
   per-token cost grows with output length; earlystream's stays at about 1.4 µs. For GLM and DSML, earlystream takes
@@ -513,10 +536,11 @@ What the delays are, from the worst case of each row:
   `</parameter>` without the contract's lookahead: `</parameter>` ends a value only if `<parameter=` or `</function>`
   follows. Both are right when the model's output is well formed.
 
-**On real model outputs.** The held-out generations of Qwen3-0.6B (Hermes) and Qwen3.5-0.8B (Qwen3 XML) are
-replayed on the models' own token ids, after `</think>` as in §5.3 (`bench/engines_earliest.py --heldout`,
-`results/engines-earliest-heldout.md`). The reference is certified earliest on all 265,328 prefixes of these 699
-texts in both policies (`eval/earliest_heldout.py`). Expected calls are the reference's strict batch result.
+**On real model outputs.** The held-out generations of Qwen3-0.6B (Hermes), Qwen3.5-0.8B (Qwen3 XML) and
+GLM-4.6V-Flash (GLM) are replayed on the models' own token ids, after `</think>` as in §5.3
+(`bench/engines_earliest.py --heldout`, `results/engines-earliest-heldout{,-glm}.md`). The reference is certified
+earliest on all 265,328 prefixes of the 699 Qwen texts and all 152,177 prefixes of the 352 GLM texts, in both
+policies (`eval/earliest_heldout.py`). Expected calls are the reference's strict batch result.
 
 | engine | format | outputs with calls | calls correct | name delay med / max | value delay mean / p90 / max (tokens) | chars late / early |
 |---|---|---|---|---|---|---|
@@ -524,13 +548,41 @@ texts in both policies (`eval/earliest_heldout.py`). Expected calls are the refe
 | vLLM | Qwen3 XML | 262 | 316/330 | 1 / 1 | 0.1 / 0 / 15 | 371 / 0 |
 | SGLang | Hermes | 193 | 241/241 | 0 / 0 | 1.5 / 2 / 7 | 6,815 (all) / 0 |
 | SGLang | Qwen3 XML | 262 | 316/330 | 0 / 0 | **57.7 / 152 / 313** | 17,066 / 112 |
+| vLLM | GLM | 270 | 267/270 | 1 / 1 | 0.1 / 0 / 12 | 440 / 0 |
+| SGLang | GLM | 270 | 267/270 | 0 / 0 | 0.2 / 1 / 2 | 4,534 / 128 |
 
 The fixture findings carry over to real outputs:
 - **SGLang** holds XML values whole: a value appears a mean of 58 tokens after the reference shows it.
 - **vLLM** is within a token of the bound on average.
 - **No unsound events.** Neither engine showed a wrong name or value text that it later contradicted.
 - **Disagreements.** Each engine gets 14 XML calls wrong, 12 of them the same. All 15 outputs involved are among the
-  held-out disagreements triaged in §5.3.
+  held-out disagreements triaged in §5.3. On GLM both get the same 3 calls wrong (§5.3).
+- **GLM** values stream within a token or two of the bound in both engines. SGLang's GLM parser is close to the
+  bound, though its XML parser is not, so the lateness belongs to a parser, not to the engine.
+
+**Calls the model never finished.** A call can end without its closing tag: the token limit cuts it, or the model
+emits an end token first. Its message under M has the call incomplete. earlystream's strict policy shows nothing
+for it, and eager shows it with `complete` false. Engines have no completeness field per call, so what they report
+is all the client gets (`heldout/unfinished_calls.py`, `results/heldout-unfinished-calls.txt`):
+
+| outputs with an unfinished call | engine, path | no call | reported as a call | ... missing the open argument | arguments not valid JSON |
+|---|---|---|---|---|---|
+| Qwen, 52 (34 at the token limit) | vLLM, non-streaming | 25 | 27 | 25 | 0 |
+| | vLLM, streaming | 0 | 5 | 0 | 47 |
+| | SGLang, non-streaming | 25 | 27 (23 with the cut value as final) | 0 | 0 |
+| | SGLang, streaming | 1 | 0 | 0 | 51 |
+| GLM, 28 (19 at the token limit) | vLLM, non-streaming | 0 | 28 | 24 | 0 |
+| | vLLM, streaming | 0 | 6 | 2 | 22 |
+| | SGLang, non-streaming | 27 | 1 | 1 | 0 |
+| | SGLang, streaming | 0 | 1 | 1 | 27 |
+
+At the token limit vLLM reports `finish_reason` `length`, which keeps the cut visible to a careful client
+(`resolve_finish_reason`). At an end token it reports `tool_calls`. Then a call that was never finished arrives as a
+finished one, 3 times on Qwen and 9 on GLM through vLLM's non-streaming path. Examples are `write_file` with a path
+and no content, and `edit_file` whose last argument key was never written. In streaming, most unfinished calls end
+as argument text that does not parse. That is detectable, but only once the stream is over. A completeness bit per
+call, decided as early as E decides it, would let a client act on a finished call at once and never on an unfinished
+one.
 
 ## 7 Does it matter end to end?
 
@@ -593,12 +645,13 @@ trip. The cause is still open: more Python work per token in the event loop, but
   value reads as null, and an empty boolean value is "". A different contract gives a different E. The method
   carries over; the numbers do not. The declared contract (§3.5) is ours. It is not part of CanIToolCall, and the
   engines in §6 do not implement it.
-- **What the declared contract changes was measured on one model's outputs** (Qwen3.5-0.8B, 352 outputs) and the
-  fixtures. A model that writes typed values in a looser form than CanIToolCall's coercion accepts would lose calls
+- **What the declared contract changes was measured on two models' outputs** (Qwen3.5-0.8B and GLM-4.6V-Flash,
+  352 each) and the fixtures. A model that writes typed values in a looser form than CanIToolCall's coercion accepts would lose calls
   that the fallback keeps as strings.
-- **Engine measurement:** fixtures in six formats and real outputs of two small Qwen models in two formats, with no
-  reasoning parser and tool calls only. Delays are in tokens of the respective tokenizers. There are no real GLM,
-  DSML or DeepSeek outputs yet.
+- **Engine measurement:** fixtures in six formats and real outputs of three models (two small Qwen models and
+  GLM-4.6V-Flash, 10B) in three formats, with no reasoning parser and tool calls only. Delays are in tokens of the
+  respective tokenizers. There are no real DSML or DeepSeek outputs yet. GLM sampling used the model's own top-k 2,
+  so its outputs are less varied than the Qwen ones.
 - **End-to-end:**
   - One model (0.6B, so decode is fast and the API server is stressed early) and one workload.
   - One T4 run and two H100 runs. The H100 gain over Hermes was +18.5% in one run and +24.4% in the other: its
@@ -683,8 +736,8 @@ becomes visible in throughput only when the GPU is fast and streams are many.
   its volume and pages.
 - Decide whether to propose the declared typed-value contract (§3.5) to CanIToolCall's maintainers, with its
   measurements. That would mean contacting them: the authors' decision.
-- Measure the declared contract's compatibility on more models than Qwen3.5-0.8B (GLM and DSML outputs in
-  particular; none are in the held-out set).
+- Generate real DSML outputs (DeepSeek V4.1 Flash, hosted; `heldout/generate_api_dsml.py` is ready and needs an API
+  key) and run §5.3, §6 and §3.5 on them.
 - Find what keeps earlystream at 0.71–0.73 of passthrough in the server (§7). Compare against vLLM's ParserEngine
   parsers there.
 - Venue, license, and whether to make the repository public: the authors' decision.

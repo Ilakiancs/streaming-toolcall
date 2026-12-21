@@ -19,8 +19,19 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
-FILES = ['qwen3-0.6b.jsonl', 'qwen3.5-0.8b.jsonl']
-ENGINE_PARSERS = {'qwen3-hermes': ('hermes', 'qwen'), 'qwen3-xml': ('qwen3_coder', 'qwen3_coder')}
+# HELDOUT_SET=glm or dsml selects the GLM-4.6V-Flash or DeepSeek V4.1 Flash outputs; results files get a -glm / -dsml suffix
+SET = os.environ.get('HELDOUT_SET', 'qwen')
+FILES = {'qwen': ['qwen3-0.6b.jsonl', 'qwen3.5-0.8b.jsonl'], 'glm': ['glm-4.6v-flash.jsonl'],
+         'dsml': ['deepseek-v4.1-flash.jsonl']}[SET]
+SUF = '' if SET == 'qwen' else '-' + SET
+ENGINE_PARSERS = {'qwen3-hermes': ('hermes', 'qwen'), 'qwen3-xml': ('qwen3_coder', 'qwen3_coder'),
+                  'glm': ('glm45', 'glm'), 'deepseek': ('deepseek_v41', 'deepseekv41')}
+REC_TAGS = {'glm': ['x-glm45'], 'deepseek': ['x-deepseek-v41']}
+
+
+def rec_spec(rec):
+    from earlystream.formats import spec_for
+    return spec_for(dict(rec, tags=REC_TAGS.get(rec['family'], [])))
 
 
 def records():
@@ -53,11 +64,13 @@ def token_deltas(tok, ids, text):
 
 
 def after_think(rec, ids, deltas):
-    """Token ids and deltas after the last </think> (or all of them when the prompt does not open reasoning)."""
+    """Token ids and deltas after the first </think> (or all of them when the prompt does not open reasoning). The first,
+    as vLLM's reasoning parsers split (partition on the end token) and as earlystream leaves reasoning; a model can write
+    a second </think> inside a tool-call value (3 GLM-4.6V-Flash outputs; no Qwen output has two)."""
     j = None
     for k, d in enumerate(deltas):
         if '</think>' in d:
-            j = k
+            j = k; break
     if j is None:
         return (ids, deltas) if not rec['generation_prompt'].rstrip().endswith('<think>') else ([], [])
     head, _, tail = deltas[j].partition('</think>')
@@ -76,10 +89,10 @@ def norm_calls(calls):
 
 # ------------------------------------------------------------------ earlystream
 def eval_earlystream():
-    from earlystream.formats import QWEN3_XML, HERMES, make_stream, parse_any
-    out = open(HERE / 'results-earlystream.jsonl', 'w')
+    from earlystream.formats import make_stream, parse_any
+    out = open(HERE / f'results-earlystream{SUF}.jsonl', 'w')
     for rec in records():
-        spec = HERMES if rec['family'] == 'qwen3-hermes' else QWEN3_XML
+        spec = rec_spec(rec)
         tok = load_tok(rec['model'], rec['revision'])
         x, gp, tools = rec['raw_output'], rec['generation_prompt'], rec['tools']
         deltas = token_deltas(tok, rec['output_token_ids'], x)
@@ -134,7 +147,7 @@ def eval_vllm(parser_override=None, out_name='vllm'):
         from vllm.tool_parsers.abstract_tool_parser import ToolParserManager
         ToolParserManager.import_tool_parser(str(ROOT / 'earlystream' / 'vllm_plugin.py'))
     from vllm.entrypoints.openai.chat_completion.protocol import ChatCompletionRequest
-    out = open(HERE / f'results-{out_name}.jsonl', 'w')
+    out = open(HERE / f'results-{out_name}{SUF}.jsonl', 'w')
     for rec in records():
         if parser_override == 'earlystream':
             os.environ['EARLYSTREAM_FORMAT'] = 'hermes' if rec['family'] == 'qwen3-hermes' else 'qwen3_xml'
@@ -180,7 +193,7 @@ def eval_vllm(parser_override=None, out_name='vllm'):
 def eval_sglang():
     from sglang.srt.entrypoints.openai.protocol import Tool
     from sglang.srt.function_call.function_call_parser import FunctionCallParser
-    out = open(HERE / 'results-sglang.jsonl', 'w')
+    out = open(HERE / f'results-sglang{SUF}.jsonl', 'w')
     for rec in records():
         tok = load_tok(rec['model'], rec['revision'])
         deltas = token_deltas(tok, rec['output_token_ids'], rec['raw_output'])
@@ -215,7 +228,7 @@ def eval_sglang():
 # ------------------------------------------------------------------ compare
 def compare():
     import collections
-    load = lambda n: {r['id']: r for r in map(json.loads, open(HERE / f'results-{n}.jsonl'))}
+    load = lambda n: {r['id']: r for r in map(json.loads, open(HERE / f'results-{n}{SUF}.jsonl'))}
     es, vl, sg = load('earlystream'), load('vllm'), load('sglang')
     recs = {r['id']: r for r in records()}
     T = collections.Counter()
@@ -223,7 +236,7 @@ def compare():
     for i, e in es.items():
         fam = e['family']
         T[fam, 'outputs'] += 1
-        T[fam, 'with <tool_call>/<function='] += ('<tool_call>' in recs[i]['raw_output'] or '<function=' in recs[i]['raw_output'])
+        T[fam, 'with call markup'] += any(m in recs[i]['raw_output'] for m in ('<tool_call>', '<function=', '｜DSML｜'))
         T[fam, 'truncated (length)'] += e['finish'] == 'length'
         for pol in ('strict', 'eager'):
             r = e[pol]
@@ -250,7 +263,7 @@ def compare():
         print(f'== {fam}')
         for (f, k), v in sorted(T.items(), key=lambda kv: kv[0][1]):
             if f == fam: print(f'  {v:5d}  {k}')
-    (HERE / 'disagreements.json').write_text(json.dumps(disagreements, ensure_ascii=False, indent=1))
+    (HERE / f'disagreements{SUF}.json').write_text(json.dumps(disagreements, ensure_ascii=False, indent=1))
     print('disagreements written:', len(disagreements))
 
 

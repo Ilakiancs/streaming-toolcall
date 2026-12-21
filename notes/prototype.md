@@ -301,3 +301,18 @@ What it changed in the paper:
 - First version of the Prop. 3 proof compared total message lengths; messages are ordered field by field, so the
   hypothesis is now "same length in every field" and the script checks it.
 - The published Information and Computation version is still not compared with the preprint.
+
+## Held-out GLM outputs (21 Dec 2026)
+
+- GLM-4.6V-Flash (zai-org, MIT, rev 411bb4d), 352 outputs, same prompts/tools/sampling as heldout/generate.py plus the
+  model's own top-k 2; one L40S on Modal, 399 s in the container (heldout/generate_glm_modal.py). GLM-4.5 layout.
+- earlystream: 0 self-consistency failures; reference certified earliest on 152,177 prefixes in both policies.
+- Engines (vLLM glm45, SGLang glm): value delay 0.1 / 0.2 tokens mean; both wrong on the same 3 calls (p03).
+- 32 disagreeing outputs read: 28 unfinished calls, 2 open values closed by </tool_call> (recovery rule 1), 1 markup
+  ambiguity, 1 undeclared dotted keys (SGLang reads JSON).
+- Unfinished calls (heldout/unfinished_calls.py): vLLM non-streaming reports every unfinished GLM call (28) as a call,
+  24 without the open argument; 9 of them ended at an end token, where finish_reason is tool_calls. Same pattern on
+  Qwen (27 of 52; 3 at an end token).
+- Harness fix: after_think splits at the first </think> (vLLM reasoning parsers partition on it). 3 GLM outputs have
+  a second </think> inside a value; no Qwen output has two, so Qwen results are byte-identical.
+- Declared contract: 0 of 352 GLM results change; 159 typed values all fit (eval/contract_impact.py, typed_lengths.py).

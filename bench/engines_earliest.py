@@ -107,7 +107,9 @@ def heldout_inputs():
     for rec in H.records():
         tok = H.load_tok(rec['model'], rec['revision'])
         deltas = H.token_deltas(tok, rec['output_token_ids'], rec['raw_output'])
-        fx = dict(rec, tags=[], generation_prompt='<|im_start|>assistant\n')     # reasoning stripped below
+        # reasoning is stripped below, so each format's prompt says reasoning is closed
+        gp = {'glm': '<|assistant|>\n<think></think>', 'deepseek': '<｜Assistant｜></think>'}.get(rec['family'], '<|im_start|>assistant\n')
+        fx = dict(rec, tags=H.REC_TAGS.get(rec['family'], []), generation_prompt=gp)
         if deltas is None:
             out.append((fx, None, None, tok)); continue
         ids, ds = H.after_think(rec, rec['output_token_ids'], deltas)
@@ -154,7 +156,10 @@ def main():
 
 
 def main_heldout(engine):
-    out = open(ROOT / f'results/engines-earliest-heldout-{engine}.jsonl', 'w')
+    sys.path.insert(0, str(ROOT / 'heldout'))
+    import evaluate as H
+    name = f'results/engines-earliest-heldout{H.SUF}-{engine}.jsonl'
+    out = open(ROOT / name, 'w')
     t0, n = time.time(), 0
     for fx, ids, deltas, tok in heldout_inputs():
         rec = {'id': fx['id'], 'format': spec_for(fx).name, 'parser': None if engine == 'reference' else parser_name(engine, fx),
@@ -170,7 +175,7 @@ def main_heldout(engine):
         except Exception as e:
             rec['error'] = repr(e)[:300]; rec['trace'] = traceback.format_exc()[-800:]
         out.write(json.dumps(rec, ensure_ascii=False) + '\n'); n += 1
-    print(f'{engine}: {n} held-out outputs in {time.time() - t0:.0f}s -> results/engines-earliest-heldout-{engine}.jsonl')
+    print(f'{engine}: {n} held-out outputs in {time.time() - t0:.0f}s -> {name}')
 
 
 if __name__ == '__main__':

@@ -5,7 +5,8 @@ Under 'declared' it makes the call malformed, which lets typed values stream. Th
 input under both contracts and reports where the results differ, and the raw value text responsible:
 
 - the CanIToolCall fixtures of Qwen3 XML, GLM and DSML (expected results are written for 'fallback');
-- the held-out Qwen3.5-0.8B outputs (heldout/qwen3.5-0.8b.jsonl, real model output never used in design).
+- the held-out Qwen3.5-0.8B outputs (heldout/qwen3.5-0.8b.jsonl, real model output never used in design);
+- the held-out GLM-4.6V-Flash and DeepSeek V4.1 Flash outputs, when present.
 
 Both policies. A call counts as equal if name, parsed arguments and completeness agree.
 
@@ -78,3 +79,13 @@ if __name__ == '__main__':
     fb = [t for t in tv if isinstance(t[3], str)]
     print(f'held-out typed values (non-string declared type) in strict-parsed calls: {len(tv)}, falling back to a string: {len(fb)}')
     for t in fb[:10]: print('   ', t)
+    # held-out GLM-4.6V-Flash and DeepSeek V4.1 Flash outputs, when generated (heldout/generate_glm_modal.py, generate_api_dsml.py)
+    for f, fam, tag in (('glm-4.6v-flash.jsonl', 'glm', 'x-glm45'), ('deepseek-v4.1-flash.jsonl', 'deepseek', 'x-deepseek-v41')):
+        if not (ROOT / 'heldout' / f).exists(): continue
+        held = [json.loads(l) for l in open(ROOT / 'heldout' / f) if l.strip()]
+        for h in held: h['tags'] = [tag]
+        run(f'held-out {f}', held)
+        tv = [t for h in held for t in typed_values(h)]
+        fb = [t for t in tv if isinstance(t[3], str)]
+        print(f'  typed values in strict-parsed calls: {len(tv)}, falling back to a string: {len(fb)}')
+        for t in fb[:10]: print('   ', t)

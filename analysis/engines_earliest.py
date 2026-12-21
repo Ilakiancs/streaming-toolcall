@@ -15,7 +15,7 @@ first character depends on what a truncated stream means, not on the parser).
 
     python3 -I analysis/engines_earliest.py
 """
-import glob, json, statistics, sys
+import os, glob, json, statistics, sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -91,7 +91,9 @@ def pct(xs, q):
 
 def main():
     held = '--heldout' in sys.argv                    # held-out model outputs; expected = reference strict result
-    tag = 'heldout-' if held else ''
+    hs = os.environ.get('HELDOUT_SET', 'qwen')
+    suf = '' if hs == 'qwen' else '-' + hs
+    tag = f'heldout{suf}-' if held else ''
     load = lambda e: {r['id']: r for r in map(json.loads, open(ROOT / f'results/engines-earliest-{tag}{e}.jsonl'))}
     ref = load('reference')
     if held:
@@ -146,7 +148,7 @@ def main():
             for key in ('ref_mismatch', 'order'):
                 if a[key]: lines.append(f"|  |  | {key}: {len(a[key])} calls skipped |  |  |  |  |  |  |  |  |  |  |")
     if held: lines[0] = '# Engines against the earliest-emission bound, held-out model outputs (model tokens)'
-    out = ROOT / f'results/engines-earliest{"-heldout" if held else ""}.md'
+    out = ROOT / f'results/engines-earliest{"-heldout" + suf if held else ""}.md'
     out.write_text('\n'.join(lines) + '\n')
     print('\n'.join(lines))
 

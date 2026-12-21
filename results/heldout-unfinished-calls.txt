@@ -1,0 +1,16 @@
+== Qwen3-0.6B + Qwen3.5-0.8B: 704 outputs, 52 with an unfinished call (34 at the token limit, 18 at an end token)
+  vllm   nonstream  none  25  complete  27 (of which dropped an argument  25, cut value   1; at an end token   3)  invalid JSON   0  error 0
+  vllm   stream     none   0  complete   5 (of which dropped an argument   0, cut value   3; at an end token   3)  invalid JSON  47  error 0
+  sglang nonstream  none  25  complete  27 (of which dropped an argument   0, cut value  23; at an end token   3)  invalid JSON   0  error 0
+  sglang stream     none   1  complete   0 (of which dropped an argument   0, cut value   0; at an end token   0)  invalid JSON  51  error 0
+    e.g. vllm qwen3.5-0.8b/p03-think-4: reported complete with keys ['path']
+    e.g. vllm qwen3.5-0.8b/p12-think-0: reported complete with keys ['path']
+    e.g. vllm qwen3.5-0.8b/p12-think-2: reported complete with keys ['path']
+== GLM-4.6V-Flash: 352 outputs, 28 with an unfinished call (19 at the token limit, 9 at an end token)
+  vllm   nonstream  none   0  complete  28 (of which dropped an argument  24, cut value   4; at an end token   9)  invalid JSON   0  error 0
+  vllm   stream     none   0  complete   6 (of which dropped an argument   2, cut value   4; at an end token   5)  invalid JSON  22  error 0
+  sglang nonstream  none  27  complete   1 (of which dropped an argument   1, cut value   0; at an end token   1)  invalid JSON   0  error 0
+  sglang stream     none   0  complete   1 (of which dropped an argument   1, cut value   0; at an end token   1)  invalid JSON  27  error 0
+    e.g. vllm glm-4.6v-flash/p12-think-0: reported complete with keys ['path']
+    e.g. vllm glm-4.6v-flash/p12-think-1: reported complete with keys ['path']
+    e.g. vllm glm-4.6v-flash/p12-think-2: reported complete with keys ['path']
