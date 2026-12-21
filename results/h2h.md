@@ -130,3 +130,30 @@ earlystream: 170/170 under both policies (`eval/conformance.py`). Zeros above ar
 **Caveat: earlystream's rules (for example the XML lookahead) were designed while the fixtures were visible, so
 170/170 is partly fit to the test set.** The ground-truth fuzz uses an independent oracle, but that oracle encodes
 the same spec. A held-out check against the engines' own parser test suites is still to do.
+
+## GLM-4.7 and DSML V4.1 (2026-12-21)
+
+Same harness (`bench/h2h.py`, `H2H_FORMATS=glm47,dsml-v41`, results `h2h-*-tags.jsonl`), M4, one `write_file` call
+whose `content` is a raw string value of the given size. Tokenizers: GLM-4.7 @602d01e, DeepSeek-V4.1-Flash @dba1be0.
+vLLM's parsers for both formats are ParserEngine adapters (`glm47`, `deepseek_v41`), so they run only through the
+serving path (`vllm-serving`). `vllm-earlystream` is earlystream as a plugin in the same path.
+
+| engine | GLM 1 KB | GLM 64 KB | DSML 1 KB | DSML 64 KB | max per-delta at 64 KB (GLM / DSML) |
+|---|---|---|---|---|---|
+| earlystream (standalone) | 0.0014 s | 0.077 s | 0.0014 s | 0.077 s | 0.18 / 0.17 ms |
+| vLLM serving, own parser | 0.0027 s | 0.165 s | 0.0036 s | 0.218 s | 4.3 / 9.9 ms |
+| vLLM serving, earlystream plugin | 0.0035 s | 0.231 s | 0.0038 s | 0.249 s | 0.20 / 0.17 ms |
+| SGLang 1.0.0 | 0.0026 s | 0.339 s | 0.0049 s ✗ | 9.99 s ✗ | 0.34 / 2.0 ms |
+
+* **vLLM's own GLM and DSML parsers beat the earlystream plugin on total time** (by 1.4× and 1.1× at 64 KB). Both are
+  linear. The plugin's cost is mostly the wrapper (standalone earlystream is 2–3× faster than either); the plugin
+  builds a `DeltaMessage` and merges deltas on every token. There is no speed claim against ParserEngine parsers.
+  The one difference is the worst single delta: vLLM's grows with size (4–10 ms at 64 KB), earlystream's stays
+  under 0.5 ms. That was not investigated further.
+* SGLang's DSML detector is quadratic (median per-delta 9 → 339 µs from 1 to 64 KB, 10 s total at 64 KB). It also
+  strips trailing whitespace from string values: at 1 KB and 64 KB the content ends in a space and SGLang drops it
+  (✗). The CanIToolCall fixture `deepseek/v41-whitespace-string-value` checks this.
+* All other runs returned the exact arguments.
+
+Correctness on the fixtures, with GLM and DSML added (`results/engines-on-covered-fixtures.txt`): earlystream
+281/281, vLLM 209/281, SGLang 209/281. The same fixtures-were-visible caveat applies.

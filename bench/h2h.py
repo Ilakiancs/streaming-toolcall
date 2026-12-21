@@ -24,7 +24,10 @@ FORMATS = {
     'deepseek-v31': ('deepseek-ai/DeepSeek-V3.1', 'c0781d039fb7a1ba2abc4add0bdc293e92d2b8db', 'deepseek_v31', 'deepseekv31', 'DEEPSEEK_V31', '<｜Assistant｜></think>'),
     'qwen3-xml': ('Qwen/Qwen3-Coder-30B-A3B-Instruct', 'b2cff646eb4bb1d68355c01b18ae02e7cf42d120', 'qwen3_coder', 'qwen3_coder', 'QWEN3_XML', '<|im_start|>assistant\n'),
     'deepseek-v3': ('deepseek-ai/DeepSeek-V3-0324', 'e9b33add76883f293d6bf61f6bd89b497e80e335', 'deepseek_v3', 'deepseekv3', 'DEEPSEEK_V3', '<｜Assistant｜>'),
+    'glm47': ('zai-org/GLM-4.7', '602d01efcdd332c5238ca4bcede555defbe83eb7', 'glm47', 'glm47', 'GLM', '<|assistant|></think>'),
+    'dsml-v41': ('deepseek-ai/DeepSeek-V4.1-Flash', 'dba1be0a40aa45a94ad051997016db3960a90277', 'deepseek_v41', 'deepseekv41', 'DSML_SPEC', '<｜Assistant｜></think>'),
 }
+DSML_P = '<｜DSML｜ '
 TOOL = {'type': 'function', 'function': {'name': 'write_file', 'description': 'Write a file',
         'parameters': {'type': 'object', 'properties': {'path': {'type': 'string'}, 'content': {'type': 'string'}},
                        'required': ['path', 'content']}}}
@@ -41,6 +44,14 @@ def make_input(fmt, kb):
     elif fmt == 'qwen3-xml':
         text = pre + '\n<tool_call>\n<function=write_file>\n<parameter=path>\nsrc/out.py\n</parameter>\n<parameter=content>\n' \
             + body + '\n</parameter>\n</function>\n</tool_call>'
+    elif fmt == 'glm47':
+        text = pre + '<tool_call>write_file<arg_key>path</arg_key><arg_value>src/out.py</arg_value>' \
+            '<arg_key>content</arg_key><arg_value>' + body + '</arg_value></tool_call>'
+    elif fmt == 'dsml-v41':
+        C = '</' + DSML_P[1:]
+        text = pre + '\n\n' + DSML_P + 'calls>\n' + DSML_P + 'invoke name="write_file">\n' \
+            + DSML_P + 'parameter name="path" string="true">src/out.py' + C + 'parameter>\n' \
+            + DSML_P + 'parameter name="content" string="true">' + body + C + 'parameter>\n' + C + 'invoke>\n' + C + 'calls>'
     elif fmt == 'deepseek-v31':
         text = pre + DS['cb'] + DS['b'] + 'write_file' + DS['s'] + aj + DS['e'] + DS['ce']
     else:
@@ -118,7 +129,8 @@ def run_vllm(fmt, tok_ids, deltas, gp, tok):
     return times, half, [calls[k] for k in sorted(calls)], done
 
 
-ES_FORMAT = {'qwen3-hermes': 'hermes', 'qwen3-xml': 'qwen3_xml', 'deepseek-v31': 'deepseek_v31', 'deepseek-v3': 'deepseek_v3'}
+ES_FORMAT = {'qwen3-hermes': 'hermes', 'qwen3-xml': 'qwen3_xml', 'deepseek-v31': 'deepseek_v31', 'deepseek-v3': 'deepseek_v3',
+             'glm47': 'glm', 'dsml-v41': 'dsml'}
 
 
 def run_vllm_serving(fmt, tok_ids, deltas, gp, tok, parser_name=None):
@@ -213,7 +225,7 @@ def main():
             ids, deltas, truth = d['ids'], d['deltas'], d['truth']
             assert ''.join(deltas) == make_input(fmt, kb)[0]
             if engine == 'earlystream': r = run_earlystream(fmt, ids, deltas, gp)
-            elif engine == 'vllm' and fmt == 'qwen3-xml': continue   # engine-based parser: serving path only
+            elif engine == 'vllm' and fmt in ('qwen3-xml', 'glm47', 'dsml-v41'): continue   # engine-based parsers: serving path only
             elif engine == 'vllm': r = run_vllm(fmt, ids, deltas, gp, tok)
             elif engine == 'vllm-serving': r = run_vllm_serving(fmt, ids, deltas, gp, tok)
             elif engine == 'vllm-earlystream': r = run_vllm_serving(fmt, ids, deltas, gp, tok, 'earlystream')
