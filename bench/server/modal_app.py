@@ -45,8 +45,17 @@ def run_ab(guard: modal.Dict, sha: str) -> dict:
         m.run_ab(Path('/opt/serverab'), 20261221)
     except BaseException as e:                       # keep whatever was archived
         err = repr(e)[:2000]
-    zips = {p.name: p.read_bytes() for p in Path(m.OUT_DIR).glob('*.zip')}
-    return {'error': err, 'zips': zips}
+    # Return the small files only. Run 2 lost its 88 MB zip when the client's fetch of the return value hit a gRPC
+    # deadline; the report survived only because the harness prints it to the log.
+    import zipfile
+    small = {}
+    final = sorted(Path(m.OUT_DIR).glob('*.zip'), key=lambda q: ('-partial' in q.name, q.name))
+    if final:
+        with zipfile.ZipFile(final[0]) as z:
+            for i in z.infolist():
+                if i.file_size <= 2_000_000 and not i.is_dir():
+                    small[final[0].stem + '/' + i.filename] = z.read(i)
+    return {'error': err, 'zips': small}
 
 
 @app.local_entrypoint()
@@ -57,6 +66,7 @@ def main():
     with modal.Dict.ephemeral() as guard:
         r = run_ab.remote(guard, SCRIPT_SHA)
     for name, data in r['zips'].items():
+        (out / name).parent.mkdir(parents=True, exist_ok=True)
         (out / name).write_bytes(data)
         print('saved', out / name, len(data), 'bytes')
     print('error:', r['error'])

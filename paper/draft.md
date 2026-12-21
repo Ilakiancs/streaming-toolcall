@@ -25,7 +25,8 @@ lateness bugs, one of them unbounded, and a crash, all now fixed. The parser is 
 63,162 prefixes of the 281 CanIToolCall fixtures and on about 1.3 million prefixes of random and corrupted inputs,
 in both policies. (4) Measured token by token against the bound on 255 fixtures, vLLM 0.34 is at or near it for most
 formats. SGLang 1.0 holds whole Qwen3-XML argument values (a mean of 671 tokens late) and whole DeepSeek V3 and DSML
-calls. On an H100 at 256 concurrent streams, the earliest parser gives 18.5% more throughput than vLLM's Hermes parser.
+calls. On an H100 at 256 concurrent streams, the earliest parser gives more throughput than vLLM's Hermes parser in
+two runs: +18.5% and +24.4%.
 
 ## 1 Introduction
 
@@ -381,6 +382,10 @@ Each stream copies a synthetic text into one `write_file` call.
   spread ≤ 2.6%). At 256 streams, Hermes keeps 0.620× and earlystream 0.735× of passthrough throughput: 18.5% more
   tokens per second for earlystream. At 64–128 streams throughput is equal, but mean inter-token latency is 6.2 /
   6.8 / 8.5 ms and 11.0 / 12.6 / 16.5 ms (passthrough / earlystream / Hermes). The run cost $1.29.
+- **H100, run 2** (128 and 256 streams, 3 repeats, a fourth arm with the plugin exactly as in run 1; outputs
+  identical across arms; `results/server-ab-modal-v2/`). At 256 streams, Hermes keeps 0.573× and earlystream
+  0.713× of passthrough throughput: +24.4%. Every earlystream repeat is above every Hermes repeat. The gain's size
+  varies between runs, but its direction does not. The run cost $1.20.
 
 earlystream still loses 26% against passthrough at 256 streams. A CPU profile of the plugin, through the same
 vLLM call path on the 64 KB Hermes input (`bench/plugin_chunks_check.py`), shows where its per-token cost goes:
@@ -400,8 +405,10 @@ vLLM call path on the 64 KB Hermes input (`bench/plugin_chunks_check.py`), shows
   (5.85 µs): in pydantic 2 it runs in Python.
 - **The remaining cost belongs to vLLM's delta protocol,** and vLLM's own parsers pay it too.
 
-Server parse times are about 2.5× the local ones for every arm (11.1 / 28.8 / 46.3 µs at 256 streams), so the
-in-server gain of the new plugin is not known until it is measured there.
+**The fix does not show up in the server.** In run 2 the old and the new plugin ran side by side. The new one
+spends 4% less time parsing (6.28 against 6.54 s), but its throughput is 2.1% lower, inside a 16–21%
+repeat-to-repeat spread for both arms. So what keeps earlystream at 0.71–0.73 of passthrough is not this round
+trip. The cause is still open: more Python work per token in the event loop, but no single piece we have measured.
 
 ## 8 Limitations
 
@@ -491,5 +498,6 @@ many.
 - Check (H1)/(H2) mechanically from each format spec, instead of arguing them by hand.
 - Decide whether to propose the streamable typed-value contract (§3.4) to CanIToolCall's maintainers. That would
   mean contacting them: the authors' decision.
-- Measure the updated plugin in the server (§7), and compare against vLLM's ParserEngine parsers there.
+- Find what keeps earlystream at 0.71–0.73 of passthrough in the server (§7). Compare against vLLM's ParserEngine
+  parsers there.
 - Venue, license, and whether to make the repository public: the authors' decision.

@@ -1,0 +1,401 @@
+✓ Created objects.
+├── ✓ Uploaded <repo>/bench/server/
+├── ✓ Uploaded <repo>/bench/server/
+└── ✓ Created Function run_ab.
+sources 16209debab334c5b to /opt/serverab/tmp-serverab-8cb3e11b/src
+GPUs: 0, NVIDIA H100 80GB HBM3, 81559, 620.70.10, 9.0
+[notice] A new release of pip is available: 26.2.2 -> 26.3.1
+[notice] To update, run: pip install --upgrade pip
+Using CPython 3.12.16 interpreter at: /usr/local/bin/python3.12
+Creating virtual environment at: /tmp/serverab-env-25qls3wv/env
+Using Python 3.12.16 environment at: /tmp/serverab-env-25qls3wv/env
+Resolved 199 packages in 792ms
+Downloading grpcio (7.0MiB)
+Downloading opencv-python-headless (60.8MiB)
+Downloading numpy (15.9MiB)
+Downloading cuda-core (6.9MiB)
+Downloading pillow (6.8MiB)
+Downloading sympy (6.0MiB)
+Downloading cryptography (4.7MiB)
+Downloading uvloop (4.3MiB)
+Downloading hf-xet (4.2MiB)
+Downloading nvidia-cuda-cccl (3.9MiB)
+Downloading numba (3.6MiB)
+Downloading nccl4py (3.5MiB)
+Downloading tokenizers (3.2MiB)
+Downloading anthropic (3.1MiB)
+Downloading torchcodec (9.5MiB)
+Downloading pynvvideocodec (41.2MiB)
+Downloading transformers (12.4MiB)
+Downloading mistral-common (6.3MiB)
+Downloading oss-harmony (3.4MiB)
+Downloading flashinfer-python (76.1MiB)
+Downloading triton (236.5MiB)
+Downloading nvidia-cublas (403.5MiB)
+Downloading nvidia-nccl-cu13 (206.0MiB)
+Downloading nvidia-cutlass-dsl-libs-cu13 (87.7MiB)
+Downloading nvidia-cudnn-cu13 (527.5MiB)
+Downloading nvidia-cuda-nvrtc (86.0MiB)
+Downloading nvidia-cufft (204.2MiB)
+Downloading nvidia-nvshmem-cu13 (57.6MiB)
+Downloading nvidia-curand (56.8MiB)
+Downloading nvidia-cutlass-dsl-libs-cu12 (87.5MiB)
+Downloading nvidia-cusparse (139.2MiB)
+Downloading nvidia-cusparselt-cu13 (162.3MiB)
+Downloading nvidia-cusolver (191.6MiB)
+Downloading vllm (228.0MiB)
+Downloading nvidia-nvjitlink (45.1MiB)
+Downloading tokenspeed-triton (90.7MiB)
+Downloading llvmlite (53.7MiB)
+Downloading torch (528.9MiB)
+Downloading tilelang (48.2MiB)
+Downloading z3-solver (27.9MiB)
+Downloading nvidia-cudnn-frontend (28.8MiB)
+Downloading torchvision (7.1MiB)
+Downloading instanttensor (7.0MiB)
+Downloading nvidia-cuda-cupti (10.2MiB)
+Downloading pycountry (7.7MiB)
+Downloading nccl-extensions (25.7MiB)
+Downloading nvidia-nvvm (72.8MiB)
+Downloading nvidia-cuda-nvcc (45.6MiB)
+Downloading cuda-bindings (8.0MiB)
+Downloading llguidance (2.9MiB)
+ Downloaded anthropic
+ Downloaded llguidance
+Downloading nvidia-cutlass-dsl-libs-base (2.9MiB)
+Downloading openai (2.7MiB)
+ Downloaded tokenizers
+Downloading fastsafetensors (2.6MiB)
+ Downloaded oss-harmony
+Downloading apache-tvm-ffi (2.6MiB)
+ Downloaded nccl4py
+ Downloaded numba
+Downloading outlines-core (2.2MiB)
+Downloading pydantic-core (2.2MiB)
+ Downloaded nvidia-cuda-cccl
+Downloading nvidia-cuda-runtime (2.1MiB)
+ Downloaded hf-xet
+Downloading networkx (2.0MiB)
+ Downloaded uvloop
+Downloading aiohttp (1.8MiB)
+ Downloaded cryptography
+Downloading torchaudio (1.7MiB)
+ Downloaded openai
+ Downloaded outlines-core
+Downloading nvidia-cutlass-dsl-libs-core (1.6MiB)
+Downloading sentencepiece (1.6MiB)
+ Downloaded fastsafetensors
+ Downloaded pydantic-core
+Downloading xgrammar (1.3MiB)
+Downloading pygments (1.2MiB)
+ Downloaded sympy
+ Downloaded nvidia-cutlass-dsl-libs-base
+ Downloaded apache-tvm-ffi
+Downloading tiktoken (1.1MiB)
+Downloading setuptools (1.0MiB)
+Downloading nvidia-cufile (1.2MiB)
+ Downloaded nvidia-cuda-runtime
+ Downloaded aiohttp
+ Downloaded networkx
+ Downloaded mistral-common
+ Downloaded torchaudio
+ Downloaded cuda-core
+ Downloaded pillow
+ Downloaded grpcio
+ Downloaded instanttensor
+ Downloaded torchvision
+ Downloaded pygments
+ Downloaded setuptools
+ Downloaded xgrammar
+ Downloaded tiktoken
+ Downloaded nvidia-cufile
+ Downloaded nvidia-cutlass-dsl-libs-core
+ Downloaded sentencepiece
+ Downloaded pycountry
+ Downloaded cuda-bindings
+ Downloaded torchcodec
+ Downloaded nvidia-cuda-cupti
+ Downloaded transformers
+ Downloaded numpy
+ Downloaded nccl-extensions
+ Downloaded z3-solver
+ Downloaded nvidia-cudnn-frontend
+ Downloaded pynvvideocodec
+ Downloaded nvidia-nvjitlink
+ Downloaded nvidia-cuda-nvcc
+ Downloaded tilelang
+ Downloaded llvmlite
+ Downloaded nvidia-curand
+ Downloaded nvidia-nvshmem-cu13
+ Downloaded opencv-python-headless
+ Downloaded nvidia-nvvm
+ Downloaded flashinfer-python
+ Downloaded nvidia-cuda-nvrtc
+ Downloaded nvidia-cutlass-dsl-libs-cu12
+ Downloaded nvidia-cutlass-dsl-libs-cu13
+ Downloaded tokenspeed-triton
+ Downloaded nvidia-cusparse
+ Downloaded nvidia-cusparselt-cu13
+ Downloaded nvidia-cusolver
+ Downloaded nvidia-cufft
+ Downloaded nvidia-nccl-cu13
+ Downloaded triton
+ Downloaded vllm
+ Downloaded nvidia-cublas
+ Downloaded nvidia-cudnn-cu13
+ Downloaded torch
+Prepared 199 packages in 22.98s
+Installed 199 packages in 1.30s
+ + agent-detector==2.0.0
+ + aiohappyeyeballs==2.7.1
+ + aiohttp==3.14.5
+ + aiosignal==1.4.0
+ + annotated-doc==0.0.7
+ + annotated-types==0.8.0
+ + anthropic==2.23.0
+ + anyio==4.16.0
+ + apache-tvm-ffi==0.1.11
+ + astor==0.8.1
+ + attrs==26.1.0
+ + blake3==1.0.12
+ + cachetools==8.0.5
+ + cbor2==6.3.0
+ + certifi==2026.11.20
+ + cffi==2.1.1
+ + charset-normalizer==3.5.3
+ + click==8.5.1
+ + cloudpickle==3.1.3
+ + compressed-tensors==0.17.0
+ + cryptography==51.0.1
+ + cuda-bindings==13.5.1
+ + cuda-core==1.3.1
+ + cuda-pathfinder==1.10.1
+ + cuda-python==13.5.1
+ + cuda-tile==1.9.0
+ + cuda-toolkit==13.0.3.0
+ + depyf==0.20.0
+ + detect-installer==0.2.1
+ + dill==0.4.1
+ + dnspython==2.9.2
+ + docstring-parser==0.18.0
+ + einops==0.8.2
+ + email-validator==2.4.0
+ + fastapi==0.136.3
+ + fastapi-cli==0.0.34
+ + fastapi-cloud-cli==0.29.3
+ + fastar==0.12.0
+ + fastsafetensors==0.5.0
+ + filelock==4.7.0
+ + flashinfer-python==0.7.3
+ + frozenlist==1.8.0
+ + fsspec==2026.9.0
+ + googleapis-common-protos==1.76.0
+ + grpcio==1.86.1
+ + h11==0.16.0
+ + hf-xet==1.8.2
+ + httpcore==1.0.9
+ + httpcore2==2.18.1
+ + httptools==0.9.0
+ + httpx==0.29.0
+ + httpx2==2.18.1
+ + huggingface-hub==2.8.0
+ + humming-kernels==0.1.19
+ + idna==3.22
+ + ijson==3.6.0
+ + instanttensor==0.2.3
+ + interegular==0.3.3
+ + jinja2==3.1.6
+ + jiter==0.21.0
+ + jmespath==1.1.0
+ + jsonschema==4.26.0
+ + jsonschema-specifications==2025.9.1
+ + lark==1.2.2
+ + llguidance==1.7.6
+ + llvmlite==0.47.0
+ + lm-format-enforcer==0.11.3
+ + loguru==0.8.0
+ + markdown-it-py==4.4.0
+ + markupsafe==3.0.4
+ + mcp==2.4.0
+ + mcp-types==2.4.0
+ + mdurl==0.1.2
+ + mistral-common==2.0.0rc1
+ + ml-dtypes==0.7.0
+ + model-hosting-container-standards==0.1.17
+ + mpmath==1.3.0
+ + msgspec==0.23.0
+ + multidict==7.3.0
+ + nccl-extensions==0.3.0
+ + nccl4py==0.7.0
+ + networkx==3.7
+ + ninja==1.13.2
+ + numba==0.65.0
+ + numpy==2.4.6
+ + nvidia-cublas==13.1.1.3
+ + nvidia-cuda-cccl==13.3.5.0.6
+ + nvidia-cuda-crt==13.5.79
+ + nvidia-cuda-cupti==13.0.85
+ + nvidia-cuda-nvcc==13.5.79.post1
+ + nvidia-cuda-nvrtc==13.0.88
+ + nvidia-cuda-runtime==13.0.96
+ + nvidia-cudnn-cu13==9.24.0.43
+ + nvidia-cudnn-frontend==1.35.1
+ + nvidia-cufft==12.0.0.61
+ + nvidia-cufile==1.15.1.6
+ + nvidia-curand==10.4.0.35
+ + nvidia-cusolver==12.0.4.66
+ + nvidia-cusparse==12.6.3.3
+ + nvidia-cusparselt-cu13==0.8.1
+ + nvidia-cutlass-dsl==4.8.0
+ + nvidia-cutlass-dsl-libs-base==4.8.0
+ + nvidia-cutlass-dsl-libs-core==4.8.0
+ + nvidia-cutlass-dsl-libs-cu12==4.8.0
+ + nvidia-cutlass-dsl-libs-cu13==4.8.0
+ + nvidia-ml-py==13.620.70
+ + nvidia-nccl-cu13==2.30.7
+ + nvidia-nvjitlink==13.5.79
+ + nvidia-nvshmem-cu13==3.4.5
+ + nvidia-nvtx==13.0.85
+ + nvidia-nvvm==13.5.79
+ + nvtx==0.2.15
+ + openai==3.74.1
+ + opencv-python-headless==5.1.0.95
+ + opentelemetry-api==1.46.2
+ + opentelemetry-exporter-http-transport==0.67b2
+ + opentelemetry-exporter-otlp==1.46.2
+ + opentelemetry-exporter-otlp-common==0.67b2
+ + opentelemetry-exporter-otlp-proto-common==1.46.2
+ + opentelemetry-exporter-otlp-proto-grpc==1.46.2
+ + opentelemetry-exporter-otlp-proto-http==1.46.2
+ + opentelemetry-proto==1.46.2
+ + opentelemetry-sdk==1.46.2
+ + opentelemetry-semantic-conventions==0.67b2
+ + opentelemetry-semantic-conventions-ai==0.5.1
+ + orjson==3.13.0
+ + oss-harmony==0.0.12
+ + outlines-core==0.2.14
+ + packaging==26.4
+ + partial-json-parser==0.2.1.1.post7
+ + pillow==13.0.0
+ + prometheus-client==0.27.0
+ + prometheus-fastapi-instrumentator==8.1.1
+ + propcache==0.5.4
+ + protobuf==7.37.1
+ + psutil==7.2.2
+ + py-cpuinfo==9.0.0
+ + pybase64==1.5.4
+ + pycountry==26.2.16
+ + pycparser==3.12
+ + pydantic==2.14.4
+ + pydantic-core==2.50.5
+ + pydantic-extra-types==2.11.1
+ + pydantic-settings==2.16.4
+ + pygments==2.21.0
+ + pyjwt==2.15.1
+ + pynvvideocodec==2.0.4
+ + python-dotenv==1.2.4
+ + python-json-logger==4.2.0
+ + python-multipart==0.0.37
+ + pyyaml==6.0.5
+ + pyzmq==27.3.0
+ + quack-kernels==0.6.5
+ + referencing==0.37.0
+ + regex==2026.12.19
+ + requests==2.34.2
+ + rich==15.0.0
+ + rich-toolkit==0.20.6
+ + rignore==0.8.1
+ + rpds-py==2026.9.1
+ + safetensors==0.8.0
+ + sentencepiece==0.2.3
+ + sentry-sdk==3.1.0
+ + setproctitle==1.3.8
+ + setuptools==80.10.2
+ + shellingham==1.5.4
+ + six==1.17.0
+ + sniffio==1.3.1
+ + sse-starlette==4.0.1
+ + starlette==1.11.2
+ + supervisor==4.3.0
+ + sympy==1..0
+ + tabulate==0.10.0
+ + tiktoken==0.14.0
+ + tilelang==.1.12
+ + tokenizers==0..3
+ + tokenspeed-mla==20.3
+ + tokenspeed-triton==3...post
+ + torch==2.140
+ +torch-c-dlpack-ext==0.1.
+ + torchaudio==2..0
++ torchcodec==1.00
+ + torchvision==029.0
++ tqdm==4.702
+ + transformers==.2
+ + triton==3.8.0
++ truststore==0.105
+  typer==0.29.
+ + typing-extensions==4..0
+ + typing-inspection==0.4.
+ + urllib3==2.81
+ +==058.
+ + uvloop==024.0
++ vllm==0..
+ + watchfiles==1.3.0
++ websockets==17.4
+ + xgrammar==028
+ + yarl==1..
+ + z3-solver==4.15.40
+install 25s
+0.34.0 2.14.0+cu130 13.0 NVIDIA H100 80GB HBM3 (9, 0)
+tensor(2., device='cuda:0')
+W1221 11:14:20.459000 112 torch/_opaque_base.py:6] torch._opaque_base is deprecated, use torch._custom_class_base instead
+W1221 11:14:20.459000 112 torch/_library/opaque_object.py:288] register_opaque_type is deprecated, use register_custom_class instead
+W1221 11:14:20.460000 112 torch/_library/opaque_object.py:211] typ='value' is deprecated, use typ='constant' instead
+plugin ok {'passthrough': {'calls': 0, 'seconds': 0.0, 'max_s': 0.0, 'over_1ms': 0, 'over_10ms': 0, 'parsers': 0}, 'hermes': {'calls': 0, 'seconds': 0.0, 'max_s': 0.0, 'over_1ms': 0, 'over_10ms': 0, 'parsers': 0}, 'earlystream': {'calls': 0, 'seconds': 0.0, 'max_s': 0.0, 'over_1ms': 0, 'over_10ms': 0, 'parsers': 0}, 'earlystream_v0': {'calls': 0, 'seconds': 0.0, 'max_s': 0.0, 'over_1ms': 0, 'over_10ms': 0, 'parsers': 0}, 'unknown': {'calls': 0, 'seconds': 0.0, 'max_s': 0.0, 'over_1ms': 0, 'over_10ms': 0, 'parsers': 0}, 'pid': 112}
+ab server ready in 93s (eager=False)
+[warm] passthrough tokens=300 S=2 wall=0.5s lines_ok=[19]/20 finish=['length'] where=['content'] errors=0
+[warm] hermes tokens=300 S=2 wall=0.5s lines_ok=[19]/20 finish=['length'] where=['tool_call'] errors=0
+[warm] earlystream tokens=300 S=2 wall=0.5s lines_ok=[19]/20 finish=['length'] where=['tool_call'] errors=0
+[warm] earlystream_v0 tokens=300 S=2 wall=0.5s lines_ok=[19]/20 finish=['length'] where=['tool_call'] errors=0
+[rep0] earlystream_v0 tokens=1000 S=256 wall=24.9s lines_ok=[68]/69 finish=['length'] where=['tool_call'] errors=0
+[rep0] hermes tokens=1000 S=256 wall=26.9s lines_ok=[68]/69 finish=['length'] where=['tool_call'] errors=0
+[rep0] earlystream tokens=1000 S=256 wall=22.5s lines_ok=[68]/69 finish=['length'] where=['tool_call'] errors=0
+[rep0] passthrough tokens=1000 S=256 wall=15.1s lines_ok=[68]/69 finish=['length'] where=['content'] errors=0
+Saved /opt/serverab/out/serverab-8cb3e11b-partial.zip 14.52 MB
+[rep0] hermes tokens=2000 S=128 wall=22.0s lines_ok=[99]/138 finish=['tool_calls'] where=['tool_call'] errors=0
+[rep0] earlystream tokens=2000 S=128 wall=22.1s lines_ok=[99]/138 finish=['tool_calls'] where=['tool_call'] errors=0
+[rep0] earlystream_v0 tokens=2000 S=128 wall=22.1s lines_ok=[99]/138 finish=['tool_calls'] where=['tool_call'] errors=0
+[rep0] passthrough tokens=2000 S=128 wall=22.1s lines_ok=[99]/138 finish=['stop'] where=['content'] errors=0
+Saved /opt/serverab/out/serverab-8cb3e11b-partial.zip 28.7 MB
+[rep1] earlystream tokens=1000 S=256 wall=21.2s lines_ok=[68]/69 finish=['length'] where=['tool_call'] errors=0
+[rep1] hermes tokens=1000 S=256 wall=26.3s lines_ok=[68]/69 finish=['length'] where=['tool_call'] errors=0
+[rep1] earlystream_v0 tokens=1000 S=256 wall=20.7s lines_ok=[68]/69 finish=['length'] where=['tool_call'] errors=0
+[rep1] passthrough tokens=1000 S=256 wall=15.0s lines_ok=[68]/69 finish=['length'] where=['content'] errors=0
+Saved /opt/serverab/out/serverab-8cb3e11b-partial.zip 43.4 MB
+[rep1] earlystream_v0 tokens=2000 S=128 wall=22.1s lines_ok=[99]/138 finish=['tool_calls'] where=['tool_call'] errors=0
+[rep1] passthrough tokens=2000 S=128 wall=22.1s lines_ok=[99]/138 finish=['stop'] where=['content'] errors=0
+[rep1] earlystream tokens=2000 S=128 wall=22.1s lines_ok=[99]/138 finish=['tool_calls'] where=['tool_call'] errors=0
+[rep1] hermes tokens=2000 S=128 wall=22.1s lines_ok=[99]/138 finish=['tool_calls'] where=['tool_call'] errors=0
+Saved /opt/serverab/out/serverab-8cb3e11b-partial.zip 58.07 MB
+[rep2] earlystream tokens=1000 S=256 wall=19.3s lines_ok=[68]/69 finish=['length'] where=['tool_call'] errors=0
+[rep2] hermes tokens=1000 S=256 wall=25.5s lines_ok=[68]/69 finish=['length'] where=['tool_call'] errors=0
+[rep2] passthrough tokens=1000 S=256 wall=15.3s lines_ok=[68]/69 finish=['length'] where=['content'] errors=0
+[rep2] earlystream_v0 tokens=1000 S=256 wall=19.9s lines_ok=[68]/69 finish=['length'] where=['tool_call'] errors=0
+Saved /opt/serverab/out/serverab-8cb3e11b-partial.zip 73.17 MB
+[rep2] hermes tokens=2000 S=128 wall=22.1s lines_ok=[99]/138 finish=['tool_calls'] where=['tool_call'] errors=0
+[rep2] earlystream_v0 tokens=2000 S=128 wall=22.2s lines_ok=[99]/138 finish=['tool_calls'] where=['tool_call'] errors=0
+[rep2] passthrough tokens=2000 S=128 wall=22.1s lines_ok=[99]/138 finish=['stop'] where=['content'] errors=0
+[rep2] earlystream tokens=2000 S=128 wall=22.1s lines_ok=[99]/138 finish=['tool_calls'] where=['tool_call'] errors=0
+Saved /opt/serverab/out/serverab-8cb3e11b-partial.zip 88.0 MB
+tokens   S  arm           reps  tok/s  vs pass  ITL mean  ITL p99  parser s  parser/wall  API cpu s  tokens  lines_ok  content shas
+  1000 256  passthrough      3  16965    1.000    14.1ms   29.5ms      2.61        0.174       15.3  256000  [68]  ['dcf6e0848322ca61']
+  1000 256  hermes           3   9716    0.573    26.3ms   38.9ms     11.09        0.421       27.0  256000  [68]  ['dcf6e0848322ca61']
+  1000 256  earlystream      3  12091    0.713    20.7ms   30.9ms      6.28        0.302       21.4  256000  [68]  ['dcf6e0848322ca61']
+  1000 256  earlystream_v0     3  12350    0.728    20.3ms   28.7ms      6.54        0.316       20.8  256000  [68]  ['dcf6e0848322ca61']
+  2000 128  passthrough      3  11507    1.000    10.7ms   15.8ms      2.50        0.113       15.1  254720  [99]  ['43e3e5edb76079d4']
+  2000 128  hermes           3  11551    1.004    13.7ms   18.4ms     10.10        0.457       22.3  254720  [99]  ['43e3e5edb76079d4']
+  2000 128  earlystream      3  11517    1.001    11.4ms   15.8ms      5.45        0.246       19.1  254720  [99]  ['43e3e5edb76079d4']
+  2000 128  earlystream_v0     3  11505    1.000    11.5ms   15.7ms      5.81        0.263       19.0  254720  [99]  ['43e3e5edb76079d4']
+Saved /opt/serverab/out/serverab-8cb3e11b.zip 88.0 MB
+socket.gaierror: [Errno 8] nodename nor servname provided, or not known
+socket.gaierror: [Errno 8] nodename nor servname provided, or not known
