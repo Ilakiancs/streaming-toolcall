@@ -27,7 +27,8 @@ witnesses. On our parser it found five lateness bugs, one of them unbounded, and
 is now certified earliest on all 63,162 prefixes of the 281 CanIToolCall fixtures and on about 1.3 million prefixes
 of random and corrupted inputs, in both policies. (4) Measured token by token against the bound on 255 fixtures,
 vLLM 0.34 is at or near it for most formats. SGLang 1.0 holds whole Qwen3-XML argument values (a mean of 671 tokens
-late) and whole DeepSeek V3 and DSML calls. On an H100 at 256 concurrent streams, the earliest parser gives more
+late) and whole DeepSeek V3 and DSML calls. On 699 real model outputs replayed on the models' own tokens, the same
+pattern holds: vLLM is within 0.2 tokens of the bound on average, and SGLang's XML values are 58 tokens late. On an H100 at 256 concurrent streams, the earliest parser gives more
 throughput than vLLM's Hermes parser in two runs: +18.5% and +24.4%.
 
 ## 1 Introduction
@@ -168,6 +169,27 @@ Which regions satisfy the hypotheses:
     bounded.
 
 In eager mode, then, these regions have delay bounded by marker length. Proposition 2 is sufficient, not necessary.
+
+**Checked mechanically.** The hypotheses are argued above from the format specs. Their conclusion can also be checked
+without a continuation bank. Our parser is the reference, so it is sound against it (Proposition 1) and shows no
+more than E. If the parser holds back at most L characters of a region, then so does E.
+
+`eval/holdback_check.py` checks this on every region body made of up to three *atoms*, plus 20,000 random longer
+bodies per region:
+- the atoms are every proper prefix of every marker that can end or interrupt the region, plus `x`, a space and a
+  newline;
+- full recovery markers are excluded, since recovery is unbounded (§3.3, feature 4);
+- JSON arguments are covered by a small JSON grammar whose strings are built from the same atoms, escapes and
+  non-ASCII characters.
+
+It covers content in five formats (both policies), Qwen3 XML, GLM and DSML string values, and the JSON arguments
+of Hermes and DeepSeek V3/V3.1: 2.4 million inputs and 110 million prefixes in all (`results/holdback-check.txt`).
+- **No prefix was unsound.**
+- **The held text always had the predicted form.** It was a proper prefix of a terminator, for content after a
+  whitespace run, and empty for JSON.
+- **The maximum held matched the bound.** It equalled the longest proper marker prefix in every region (10 for
+  `<tool_call`, 24 for XML's `\n</parameter>\n</function`), except DSML content (21 against 22). JSON arguments
+  held nothing.
 
 ### 3.3 Five ways to lose it, each with a lower bound for every parser
 
@@ -491,6 +513,24 @@ What the delays are, from the worst case of each row:
   `</parameter>` without the contract's lookahead: `</parameter>` ends a value only if `<parameter=` or `</function>`
   follows. Both are right when the model's output is well formed.
 
+**On real model outputs.** The held-out generations of Qwen3-0.6B (Hermes) and Qwen3.5-0.8B (Qwen3 XML) are
+replayed on the models' own token ids, after `</think>` as in §5.3 (`bench/engines_earliest.py --heldout`,
+`results/engines-earliest-heldout.md`). The reference is certified earliest on all 265,328 prefixes of these 699
+texts in both policies (`eval/earliest_heldout.py`). Expected calls are the reference's strict batch result.
+
+| engine | format | outputs with calls | calls correct | name delay med / max | value delay mean / p90 / max (tokens) | chars late / early |
+|---|---|---|---|---|---|---|
+| vLLM | Hermes | 193 | 241/241 | 0 / 0 | 0.2 / 1 / 2 | 801 / 0 |
+| vLLM | Qwen3 XML | 262 | 316/330 | 1 / 1 | 0.1 / 0 / 15 | 371 / 0 |
+| SGLang | Hermes | 193 | 241/241 | 0 / 0 | 1.5 / 2 / 7 | 6,815 (all) / 0 |
+| SGLang | Qwen3 XML | 262 | 316/330 | 0 / 0 | **57.7 / 152 / 313** | 17,066 / 112 |
+
+The fixture findings carry over to real outputs:
+- **SGLang** holds XML values whole: a value appears a mean of 58 tokens after the reference shows it.
+- **vLLM** is within a token of the bound on average.
+- **No unsound events.** Neither engine showed a wrong name or value text that it later contradicted.
+- **Disagreements.** The 14 XML calls that neither engine gets right are the held-out disagreements triaged in §5.3.
+
 ## 7 Does it matter end to end?
 
 The lateness above is a latency cost to clients. Parser *cost* is a throughput cost to the server, because both
@@ -542,8 +582,9 @@ trip. The cause is still open: more Python work per token in the event loop, but
   random texts. A new kind of input could expose lateness the bank cannot see; every candidate so far was either
   fixed or explained.
 - **Proposition 2 is a sufficient condition, not a characterisation.** That the regions of Hermes, DeepSeek,
-  Qwen3 XML, GLM and DSML satisfy (H1) and (H2) is argued from the formats' specs and confirmed by measurement. It is
-  not mechanically verified. The five unbounded features are the ones in these seven formats; another format could
+  Qwen3 XML, GLM and DSML satisfy (H1) and (H2) is argued from the formats' specs. Its conclusion is checked
+  bounded-exhaustively (§3.2), up to three marker-prefix atoms per body plus random longer bodies. That check is not
+  a proof for unbounded inputs. The five unbounded features are the ones in these seven formats; another format could
   add another. The lower bounds (§3.3) are proofs, by witness pairs.
 - **Delay is measured on synthetic inputs** with a recognisable payload. On real outputs there is no alignment of
   output to input characters, so fixture-level numbers are lag (`results/lag.txt`), with the caveat of §3.1.
@@ -554,8 +595,9 @@ trip. The cause is still open: more Python work per token in the event loop, but
 - **What the declared contract changes was measured on one model's outputs** (Qwen3.5-0.8B, 352 outputs) and the
   fixtures. A model that writes typed values in a looser form than CanIToolCall's coercion accepts would lose calls
   that the fallback keeps as strings.
-- **Engine measurement:** one fixture set of mostly short outputs, one tokenizer per format, no reasoning parser, tool
-  calls only. Delays are in tokens of these tokenizers.
+- **Engine measurement:** fixtures in six formats and real outputs of two small Qwen models in two formats, with no
+  reasoning parser and tool calls only. Delays are in tokens of the respective tokenizers. There are no real GLM,
+  DSML or DeepSeek outputs yet.
 - **End-to-end:**
   - One model (0.6B, so decode is fast and the API server is stressed early) and one workload.
   - One T4 run and two H100 runs. The H100 gain over Hermes was +18.5% in one run and +24.4% in the other: its
@@ -638,7 +680,6 @@ becomes visible in throughput only when the GPU is fast and streams are many.
 
 - Check the published *Information and Computation* version of [GNT 2011] against the preprint we read, and cite
   its volume and pages.
-- Check (H1)/(H2) mechanically from each format spec, instead of arguing them by hand.
 - Decide whether to propose the declared typed-value contract (§3.5) to CanIToolCall's maintainers, with its
   measurements. That would mean contacting them: the authors' decision.
 - Measure the declared contract's compatibility on more models than Qwen3.5-0.8B (GLM and DSML outputs in

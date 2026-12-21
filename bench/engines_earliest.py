@@ -6,6 +6,9 @@ compares it with the certified-earliest reference stream on the same token bound
     .engines/venv-vllm/bin/python bench/engines_earliest.py vllm          # vLLM 0.34.0, serving path (parse_delta)
     .engines/venv-sglang/bin/python bench/engines_earliest.py sglang      # SGLang 1.0.0 FunctionCallParser
 
+    ... --heldout   the 704 held-out model outputs (heldout/*.jsonl) instead of the fixtures, replayed on the model's
+                    own tokens after </think>; expected calls = the reference's strict batch result
+
 Tokenization (reference run, vLLM venv; the engines replay the same ids and deltas): the output text is tokenized with one pinned tokenizer per format and decoded incrementally, so the
 deltas join back to the text exactly (bench/h2h.py token_deltas). Llama fixtures are skipped (no tokenizer pinned).
 """
@@ -94,8 +97,31 @@ def run_sglang(fx, ids, deltas):
     return out
 
 
+def heldout_inputs():
+    """Held-out records as fixtures: the text after </think>, the model's own token ids and deltas, and the expected
+    calls (reference strict batch result on that text)."""
+    sys.path.insert(0, str(ROOT / 'heldout'))
+    import evaluate as H
+    from earlystream.formats import parse_any
+    out = []
+    for rec in H.records():
+        tok = H.load_tok(rec['model'], rec['revision'])
+        deltas = H.token_deltas(tok, rec['output_token_ids'], rec['raw_output'])
+        fx = dict(rec, tags=[], generation_prompt='<|im_start|>assistant\n')     # reasoning stripped below
+        if deltas is None:
+            out.append((fx, None, None, tok)); continue
+        ids, ds = H.after_think(rec, rec['output_token_ids'], deltas)
+        fx['raw_output'] = ''.join(ds)
+        m = parse_any(spec_for(fx), fx['raw_output'], gen_prompt(fx), 'strict', fx.get('tools'))
+        fx['expected'] = {'tool_calls': [{'name': c.name, 'arguments': json.loads(c.arguments)} for c in m.calls]}
+        out.append((fx, ids, ds, tok))
+    return out
+
+
 def main():
     engine = sys.argv[1]
+    if '--heldout' in sys.argv:
+        return main_heldout(engine)
     from h2h import token_deltas, load_tok
     fxs = [json.loads(l) for f in sorted(glob.glob(str(ROOT / 'vendor/canitoolcall/fixtures/*/*.jsonl'))) for l in open(f) if l.strip()]
     fxs = [f for f in fxs if spec_for(f) and not f.get('assumes') and spec_for(f).name in TOK]
@@ -125,6 +151,26 @@ def main():
             rec['error'] = repr(e)[:300]; rec['trace'] = traceback.format_exc()[-800:]
         out.write(json.dumps(rec, ensure_ascii=False) + '\n')
     print(f'{engine}: {len(fxs)} fixtures in {time.time() - t0:.0f}s -> results/engines-earliest-{engine}.jsonl')
+
+
+def main_heldout(engine):
+    out = open(ROOT / f'results/engines-earliest-heldout-{engine}.jsonl', 'w')
+    t0, n = time.time(), 0
+    for fx, ids, deltas, tok in heldout_inputs():
+        rec = {'id': fx['id'], 'format': spec_for(fx).name, 'parser': None if engine == 'reference' else parser_name(engine, fx),
+               'expected': fx.get('expected')}
+        if deltas is None:
+            rec['error'] = 'detokenization does not round-trip'; out.write(json.dumps(rec) + '\n'); continue
+        rec['n_tokens'] = len(deltas)
+        if not deltas:
+            rec['states'] = [[]]; out.write(json.dumps(rec) + '\n'); continue
+        try:
+            rec['states'] = (run_reference(fx, ids, deltas) if engine == 'reference' else
+                             run_vllm(fx, ids, deltas, tok) if engine == 'vllm' else run_sglang(fx, ids, deltas))
+        except Exception as e:
+            rec['error'] = repr(e)[:300]; rec['trace'] = traceback.format_exc()[-800:]
+        out.write(json.dumps(rec, ensure_ascii=False) + '\n'); n += 1
+    print(f'{engine}: {n} held-out outputs in {time.time() - t0:.0f}s -> results/engines-earliest-heldout-{engine}.jsonl')
 
 
 if __name__ == '__main__':

@@ -1,0 +1,19 @@
+atoms per body up to 3 (plus 20,000 random longer bodies per marker region)
+region                                     policy   inputs  skipped   prefixes max held bound  unsound  bad form  worst held
+qwen3-hermes content                       strict    32719        0     739213       10    10        0         0  '<tool_call'
+qwen3-hermes content                       eager     32719        0     739213       10    10        0         0  '<tool_call'
+qwen3-xml content                          strict    32719        0     738922       10    10        0         0  '<tool_call'
+qwen3-xml content                          eager     32719        0     738922       10    10        0         0  '<tool_call'
+glm content                                strict    32719        0     739301       10    10        0         0  '<tool_call'
+glm content                                eager     32719        0     739301       10    10        0         0  '<tool_call'
+dsml content                               strict   147550        0    5201854       21    22        0         0  '<｜DSML｜function_calls'
+dsml content                               eager    147550        0    5201854       21    22        0         0  '<｜DSML｜function_calls'
+deepseek-v3 content                        strict    85640        0    2800818       19    19        0         0  '<｜tool▁calls▁begin｜'
+deepseek-v3 content                        eager     85640        0    2800818       19    19        0         0  '<｜tool▁calls▁begin｜'
+qwen3-xml string value                     eager   1896119        0   83276669       24    24        0         0  '\n</parameter>\n</function'
+glm string value (no recovery marker)      eager     47930        0    1179315       11    11        0         0  '</arg_value'
+dsml string value (no recovery marker)     eager    126079        0    4551090       22    22        0         0  '<｜DSML｜parameter name='
+hermes arguments (JSON)                    eager      2129        0      35570        0     0        0         0  ''
+deepseek-v3 arguments (JSON)               eager      2129        0      35570        0     0        0         0  ''
+deepseek-v31 arguments (JSON)              eager      2129        0      35570        0     0        0         0  ''
+all regions within their bound

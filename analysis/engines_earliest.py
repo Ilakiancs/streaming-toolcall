@@ -90,10 +90,15 @@ def pct(xs, q):
 
 
 def main():
-    fx = {json.loads(l)['id']: json.loads(l) for f in sorted(glob.glob(str(ROOT / 'vendor/canitoolcall/fixtures/*/*.jsonl'))) for l in open(f) if l.strip()}
-    load = lambda e: {r['id']: r for r in map(json.loads, open(ROOT / f'results/engines-earliest-{e}.jsonl'))}
+    held = '--heldout' in sys.argv                    # held-out model outputs; expected = reference strict result
+    tag = 'heldout-' if held else ''
+    load = lambda e: {r['id']: r for r in map(json.loads, open(ROOT / f'results/engines-earliest-{tag}{e}.jsonl'))}
     ref = load('reference')
-    engines = [e for e in ('vllm', 'sglang') if (ROOT / f'results/engines-earliest-{e}.jsonl').exists()]
+    if held:
+        fx = {i: {'expected': r.get('expected')} for i, r in ref.items()}
+    else:
+        fx = {json.loads(l)['id']: json.loads(l) for f in sorted(glob.glob(str(ROOT / 'vendor/canitoolcall/fixtures/*/*.jsonl'))) for l in open(f) if l.strip()}
+    engines = [e for e in ('vllm', 'sglang') if (ROOT / f'results/engines-earliest-{tag}{e}.jsonl').exists()]
     lines = ['# Engines against the earliest-emission bound', '',
              'Delays in tokens (engine minus certified-earliest reference). "early" = shown before it was decided.', '',
              '| engine | format | fixtures w/ calls | calls correct | name delay med / max | name early | partial names | '
@@ -104,7 +109,7 @@ def main():
         agg = defaultdict(lambda: defaultdict(list))
         for fid, r in runs.items():
             exp = (fx[fid].get('expected') or {}).get('tool_calls') or []
-            if not exp or 'states' not in r: continue
+            if not exp or 'states' not in r or 'states' not in ref.get(fid, {}): continue
             R = ref[fid]['states']
             a = agg[r['format']]
             a['fixtures'].append(fid)
@@ -140,7 +145,8 @@ def main():
                 lines.append(f"|  |  | worst value lag: {worst[0][1]} ({worst[0][0]} token-chars) |  |  |  |  |  |  |  |  |  |  |")
             for key in ('ref_mismatch', 'order'):
                 if a[key]: lines.append(f"|  |  | {key}: {len(a[key])} calls skipped |  |  |  |  |  |  |  |  |  |  |")
-    out = ROOT / 'results/engines-earliest.md'
+    if held: lines[0] = '# Engines against the earliest-emission bound, held-out model outputs (model tokens)'
+    out = ROOT / f'results/engines-earliest{"-heldout" if held else ""}.md'
     out.write_text('\n'.join(lines) + '\n')
     print('\n'.join(lines))
 
