@@ -255,3 +255,14 @@ DSML 0.080 s).
   automated access.
 - **EQA full text read** (arXiv 2606.07408v1): it shows an Ω(n) memory lower bound for some queries, and has no
   dichotomy result. The HTML has no reference list.
+
+## Plugin overhead, CPU profile (2026-12-21)
+
+- **Measured** on the 64 KB Hermes input, interleaved medians of 7 runs per token: passthrough 0.69 µs, bare parser
+  1.23, plugin as run on the H100 4.93, plugin now 4.16.
+- **Change:** `DeltaFunctionCall` is passed as a model, not dumped to a dict and validated again.
+  `bench/plugin_chunks_check.py` confirms byte-identical `model_dump_json(exclude_unset=True)` chunks: 674,366 chunks,
+  279 inputs, chunk sizes 1 and 7.
+- **Tried and dropped:** `model_construct`, at 5.85 µs (Python-level in pydantic 2).
+- **What's left** is mostly vLLM's three pydantic objects per argument token. In-server effect not yet measured
+  (would need a GPU run).

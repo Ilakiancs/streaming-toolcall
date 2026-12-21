@@ -71,10 +71,12 @@ class EarlystreamToolParser(ToolParser):
         for idx, (name, args) in merged.items():
             if name is not None:
                 self._ids[idx] = make_tool_call_id()
-                tcs.append(DeltaToolCall(index=idx, id=self._ids[idx], type='function',
-                                         function=DeltaFunctionCall(name=name, arguments=args or None).model_dump(exclude_none=True)))
+                # pass the model, not a dumped dict: same explicit fields, so the same chunk, without a second
+                # validation (bench/plugin_chunks_check.py)
+                fn = DeltaFunctionCall(name=name, arguments=args) if args else DeltaFunctionCall(name=name)
+                tcs.append(DeltaToolCall(index=idx, id=self._ids[idx], type='function', function=fn))
             elif args:
-                tcs.append(DeltaToolCall(index=idx, function=DeltaFunctionCall(arguments=args).model_dump(exclude_none=True)))
+                tcs.append(DeltaToolCall(index=idx, function=DeltaFunctionCall(arguments=args)))
         if not (d.content or d.reasoning or tcs):
             return None
         return DeltaMessage(content=d.content or None, reasoning=d.reasoning or None, tool_calls=tcs)

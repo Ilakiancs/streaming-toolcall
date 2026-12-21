@@ -382,9 +382,26 @@ Each stream copies a synthetic text into one `write_file` call.
   tokens per second for earlystream. At 64–128 streams throughput is equal, but mean inter-token latency is 6.2 /
   6.8 / 8.5 ms and 11.0 / 12.6 / 16.5 ms (passthrough / earlystream / Hermes). The run cost $1.29.
 
-earlystream still loses 26% against passthrough at 256 streams. The standalone parser is 2–3× faster than the plugin,
-so much of that is probably the plugin's per-delta message building. That is a hypothesis we have not measured in
-the server.
+earlystream still loses 26% against passthrough at 256 streams. A CPU profile of the plugin, through the same
+vLLM call path on the 64 KB Hermes input (`bench/plugin_chunks_check.py`), shows where its per-token cost goes:
+
+| per token, Apple M4, one process | µs |
+|---|---|
+| passthrough (one `DeltaMessage` per token) | 0.69 |
+| earlystream parser alone | 1.23 |
+| plugin as run on the H100 | 4.93 |
+| plugin now, `DeltaFunctionCall` passed as a model instead of a dumped and revalidated dict | 4.16 |
+
+- **Mostly message building.** About 1.2 µs of the plugin's 4.2 µs above passthrough is parsing. The rest is
+  building vLLM's pydantic delta objects: a `DeltaMessage`, a `DeltaToolCall` and a `DeltaFunctionCall` per
+  argument token, where passthrough builds one.
+- **The fix is small.** Removing a dict round trip saves 0.8 µs, and the streamed chunks stay byte-identical
+  (674,366 chunks over 279 inputs and two chunkings). Skipping validation with `model_construct` made it slower
+  (5.85 µs): in pydantic 2 it runs in Python.
+- **The remaining cost belongs to vLLM's delta protocol,** and vLLM's own parsers pay it too.
+
+Server parse times are about 2.5× the local ones for every arm (11.1 / 28.8 / 46.3 µs at 256 streams), so the
+in-server gain of the new plugin is not known until it is measured there.
 
 ## 8 Limitations
 
@@ -474,5 +491,5 @@ many.
 - Check (H1)/(H2) mechanically from each format spec, instead of arguing them by hand.
 - Decide whether to propose the streamable typed-value contract (§3.4) to CanIToolCall's maintainers. That would
   mean contacting them: the authors' decision.
-- Measure the plugin overhead in the server (§7), and compare against vLLM's ParserEngine parsers there.
+- Measure the updated plugin in the server (§7), and compare against vLLM's ParserEngine parsers there.
 - Venue, license, and whether to make the repository public: the authors' decision.
