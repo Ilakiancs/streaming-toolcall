@@ -1,0 +1,1104 @@
+% PVLDB Vol. 20 (VLDB 2027) submission. Template: github.com/vldbproceedings/VLDB-Template (acmart.cls v2.19,
+% pvldb.sty v1.0), unmodified. The two VLDB blocks below are copied verbatim from the template's main.tex.
+
+\documentclass[sigconf, nonacm]{acmart}
+
+%%% do not modify the following VLDB block %%
+%%% VLDB block start %%%
+\usepackage{pvldb}% VLDB/PVLDB formatting overrides, see pvldb.sty for details.
+                      % Do not remove -- required for consistent proceedings
+                      % formatting across all VLDB submissions.
+%%% VLDB block end %%%
+
+\usepackage{tabularx}
+
+%% The following must be set for each paper (values below are placeholders).
+\renewcommand\vldbdoi{XX.XX/XXX.XX}
+\renewcommand\vldbpages{XXX-XXX}
+% leave empty if no availability url should be set
+% TODO(authors): a public archival repository is required at submission (PVLDB Vol. 20 submission guidelines).
+\renewcommand\vldbavailabilityurl{URL_TO_YOUR_ARTIFACTS}
+
+\begin{document}
+\title{As early as possible, and no earlier: earliest emission for streaming tool-call parsing}
+
+% TODO(authors): VLDB is single-blind; names and affiliations are required on the first page.
+\author{Ilakian Puvanendra}
+\affiliation{%
+  \institution{AFFILIATION}
+  \city{CITY}
+  \country{COUNTRY}
+}
+\email{EMAIL}
+
+\begin{abstract}
+LLM serving engines turn a model's raw output into tool calls while it streams. A streaming parser can fail in two
+ways. It can show text too early, and then the stream contradicts what the model meant. Or it can hold text too
+long, and then agents wait and the server spends the time. Engines and libraries today make ad hoc choices between
+the two, and no definition of the best possible behaviour exists to judge them by. We give one. For a reference
+batch semantics M, the earliest output after a prefix p is E(p), the longest output that every completion of p
+agrees on. A streaming parser is sound if it never shows more than E(p), and earliest if it always shows exactly
+E(p).
+
+Four results follow. (1) Soundness against a parser's own batch result is free: an append-only parser can never be
+early with respect to itself. So both properties have to be measured against a fixed reference, and a parser can
+hide lateness by redefining what a cut-off stream means, and so can a delay metric. (2) A sufficient condition for
+bounded delay: bounded lookahead to find where a region ends, and per-character rendering. In seven tool-call
+formats, delay is bounded by marker length except where one of five features breaks the condition: the strict
+policy, whitespace trimming, typed values with a string fallback, recovery rules that reinterpret text already read,
+and end-of-stream decisions (Llama). For each we give a pair of continuations proving that no parser can do better,
+and each pair violates Choffrut's bounded variation. Because an undecided character must be stored, each feature
+also forces memory linear in the payload on every sound parser. The typed-value feature can be removed: in a contract where the
+declared type alone decides how a value is read, every typed value streams with delay 0, and on 1,056 real outputs
+of three models only 2 results change. (3) A checker certifies earliestness prefix by prefix, using continuations as
+witnesses. On our parser it found five lateness bugs, one of them unbounded, and a crash, all now fixed. The parser
+is now certified earliest on all 63,162 prefixes of the 281 CanIToolCall fixtures and on about 1.3 million prefixes
+of random and corrupted inputs, in both policies. (4) Measured token by token against the bound on 255 fixtures,
+vLLM 0.34 is at or near it for most formats. SGLang 1.0 holds whole Qwen3-XML argument values (a mean of 671 tokens
+late) and whole DeepSeek V3 and DSML calls. On 1,403 real outputs of four models in four formats, replayed on
+the models' own tokens, the same pattern holds: vLLM is within 0.2 tokens of the bound on average, SGLang's XML
+values are 58 tokens late, and its DSML call names a median of 31. On DeepSeek V4.1 Flash, earlystream returns the
+same calls as DeepSeek's own decoder on all 290 finished outputs; SGLang changes 72 of them by trimming whitespace
+from string values. Both engines also report calls the model never finished as finished ones: vLLM's
+non-streaming parser returns all 28 unfinished GLM calls and all 45 unfinished DeepSeek calls as calls, 24 and 43
+of them without the argument being written.
+On an H100 at 256 concurrent streams, the earliest parser gives more throughput than vLLM's Hermes parser in two
+runs: +18.5\% and +24.4\%.
+\end{abstract}
+
+\maketitle
+
+%%% do not modify the following VLDB block %%
+%%% VLDB block start %%%
+\vldbtopmatter
+%%% VLDB block end %%%
+
+\section{Introduction}
+
+A model that calls tools writes the call as text in its own format: JSON inside \texttt{\allowbreak{}\textless{}tool\_\allowbreak{}call\textgreater{}\allowbreak{}} tags (Hermes,
+Qwen3), XML-like parameters (Qwen3-Coder), \texttt{\allowbreak{}\textless{}arg\_\allowbreak{}key\textgreater{}\allowbreak{}}/\texttt{\allowbreak{}\textless{}arg\_\allowbreak{}value\textgreater{}\allowbreak{}} pairs (GLM), DeepSeek's DSML markup, or a bare
+JSON object for the whole output (Llama 3). The serving engine has to separate content, reasoning and calls \emph{while
+tokens arrive}, so that clients can start acting on a call, and show its arguments, before generation ends.
+
+Doing this right is harder than it looks, and engines get it wrong in both directions:
+
+\begin{itemize}
+\item
+  \textbf{Too early.} A parser that shows \texttt{\allowbreak{}\textless{}tool\_\allowbreak{}ca} as content, or starts a call whose name is still growing, shows
+  something no later text can take back. CallDiff measures 1,023 streaming divergences in 1,356 token-boundary
+  variants on SGLang 0.5.23 \cite{calldiff}. It shows that in the right setting they become authorization bypasses.
+\item
+  \textbf{Too late.} A parser that waits for the end of a call, or of the stream, is safe. But an agent writing a file
+  sees nothing until the whole file is written, and the server holds the text in memory. CallDiff's fix buffers
+  tool-call bytes until end of stream; the paper does not measure what that costs.
+\end{itemize}
+
+There is no stated optimum between these. Libraries promise ``nothing emitted that might be taken back'' and that a
+split marker ``is held, minimally, until it is decided'' \cite{llmdialects}. Hugging Face's response parser holds tokens
+``until we're sure'' \cite{hfresponseparsing}. Neither defines when ``decided'' is, or checks that it is reached.
+
+We define it, following earliest query answering for streamed trees, where an answer is output ``as soon as the
+node is guaranteed to be an answer'' \cite{eqastreamed}. Here what is output is a growing message (content, reasoning,
+calls with argument text), not a set of nodes. The optimum depends on a batch semantics M: what the finished
+output means, including what a cut-off or malformed output means. We take M from CanIToolCall's fixtures \cite{canitoolcall} and
+recovery contract, and make it explicit.
+
+\textbf{Contributions.}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+  A definition of sound and earliest streaming for tool-call parsing, relative to a reference batch semantics
+  (§2). The observation that soundness against a parser's own batch result is free, so both properties need a
+  fixed reference, and lateness can hide in truncation semantics (§2.3).
+\item
+  Where delay comes from (§3): a sufficient condition for bounded delay (Proposition 2), and five features of
+  current formats that break it. For each, a pair of continuations proves the lower bound for every parser, and the
+  same pair forces memory linear in the payload (Proposition 3).
+  Under the fallback rule, every non-string argument of Qwen3 XML, GLM and DSML waits for its close. We give and
+  implement a contract without the fallback, under which they stream, and measure what it changes (§3.5).
+\item
+  A checker that certifies earliestness at each prefix with witness continuations, validated with planted-late
+  mutants (§4). It found five lateness bugs and a crash in our own parser.
+\item
+  A parser, earlystream, certified earliest on every prefix of the 281 CanIToolCall fixtures and of 6,300 random
+  and corrupted texts, in both policies. Its cost is linear in output length (§5).
+\item
+  A token-level measurement of vLLM 0.34 and SGLang 1.0 against the bound (§6), and an end-to-end throughput
+  measurement on a T4 and an H100 (§7).
+\end{enumerate}
+
+\section{Definitions}
+
+\subsection{Messages and the prefix order}
+
+A message is a triple (content, reasoning, calls), where each call is a name, an argument string and a completeness
+flag. a \ensuremath{\sqsubseteq} b if a's content and reasoning are prefixes of b's, a has at most as many calls, corresponding calls have
+equal names, and each argument string of a is a prefix of b's. This is what a client can see grow: text is
+appended, calls are appended, and arguments are appended. For a set of messages, glb is the field-wise longest
+common prefix. A later call is included only if every earlier call is identical in all the messages.
+
+\subsection{Sound and earliest}
+
+A batch semantics M maps a complete model output to a message. For a prefix p, let C(p) be all strings c (including
+the empty string: the model may stop) and define
+
+\[ E(p) \;=\; \mathrm{glb}\,\{\, M(p\cdot c) : c \in C(p) \,\}. \]
+
+E(p) is what every possible future agrees on: the most any parser can show after p without risking a contradiction.
+A streaming parser S, which shows S(p) after reading p, is \textbf{sound} if S(p) \ensuremath{\sqsubseteq} E(p) for every p, and \textbf{earliest}
+if S(p) = E(p) for every p.~An earliest parser is automatically chunk-invariant: S(p) depends on p only, not on how
+p was split into deltas.
+
+C(p) is the set of \emph{all} strings. In the terms of Gauwin, Niehren and Tison, this is the universal schema: they
+restrict continuations to the documents a schema allows \cite[Def. 3, §4.4]{gnt2011}. A smaller set of continuations
+can only make E larger. Grammar-constrained decoding is such a schema, and §3.4 returns to it.
+
+Two policies give two semantics, and so two optima. Under \textbf{strict}, a call exists only once its own close marker
+arrives. Unfinished or malformed calls are not calls, as CanIToolCall's recovery contract requires. Under
+\textbf{eager}, a call is committed once its name is complete and its arguments stream. A call that ends unfinished is
+kept and flagged incomplete, and nothing already shown is retracted.
+
+\subsection{Soundness against yourself is free}
+
+\textbf{Proposition 1.} Let S be a parser that only appends to its message, and let its batch result be ``feed the whole
+text, then finish'': M\_S(t) = finish(S after t). Then S is sound with respect to M\_S.
+
+\emph{Proof.} For any completion c, M\_S(p·c) is reached from the state after p by appending only. So S(p) \ensuremath{\sqsubseteq} M\_S(p·c) for
+every c, hence S(p) \ensuremath{\sqsubseteq} glb = E\_S(p). \ensuremath{\blacksquare}
+
+So ``stream equals non-stream'' and ``the stream never contradicts itself'' are consequences of construction, not
+achievements. What has to be checked is (a) that M\_S is the \emph{right} semantics (conformance against fixtures), and
+
+\begin{enumerate}
+\def\labelenumi{(\alph{enumi})}
+\setcounter{enumi}{1}
+\item
+  that S is earliest for it. The reference must be fixed independently of the parser under test. Otherwise a
+  parser can hide lateness by also changing what a truncated stream means. Our mutant ``eager arguments wait for a
+  string char'' does exactly this: it holds argument text and drops it at end of stream. Against its own semantics it
+  is sound by Proposition 1 and passes every stream-equals-batch test; against the unmodified parser's semantics it is
+  946 prefixes late (§4.2).
+\end{enumerate}
+
+\section{Where delay comes from}
+
+\subsection{Delay}
+
+Take a text x. A character read at prefix length j is \emph{released} at the first i \ensuremath{\ge} j at which the earliest output
+E(x{[}:i{]}) contains its contribution to the message, and its delay is i \ensuremath{-} j. This is the delay of earliest query
+answering. Gauwin, Niehren and Tison count, for an answer, the events from the one at which it is complete onward at
+which it is not yet selected in every continuation \cite[§4.2]{gnt2011}. Read event j counts and release event i does
+not, so their count is our i \ensuremath{-} j. A format and policy has \emph{bounded delay} if one k bounds the delay of every character of
+every input. Delay is a property of the semantics, since an earliest parser releases each character exactly when E
+does.
+
+We first measured something else: lag behind the truncated parse, i \ensuremath{-} max\{ j \ensuremath{\le} i : M(x{[}:j{]}) \ensuremath{\sqsubseteq} S(x{[}:i{]}) \}. It hides
+the cases that matter. Stopping inside a typed value drops that value, so a stream that holds the value is never
+behind the stop-here answer, and the lag stays at 10 while the value waits for its close. This is the trap of §2.3
+again, in the metric instead of the parser. Delay does not depend on what a cut-off stream means.
+
+\subsection{A sufficient condition}
+
+\textbf{Proposition 2} (eager policy). Suppose that after reading p, the reference semantics is inside a \emph{region} that
+began at position s: the content, or the value of an argument of a call whose name is in E(p). Suppose the region's
+place in the message is the same for every completion of p, and:
+
+\begin{itemize}
+\item
+  \textbf{(H1) bounded lookahead:} for every position k \ensuremath{\le} \textbar p\textbar{} \ensuremath{-} L in the region, whether the region ends at k is
+  determined by x{[}:k+L{]}, and so by p;
+\item
+  \textbf{(H2) per-character rendering:} the region's text t contributes enc(t) to the message, where enc(uv) =
+  enc(u)·enc(v) (the identity, or JSON string escaping), and nothing else in the message depends on t.
+\end{itemize}
+
+Then E(p) contains enc(p{[}s:\textbar p\textbar\ensuremath{-}L{]}), so every character of the region is released at most L characters after it is
+read.
+
+\emph{Proof.} By (H1), ends at positions k \ensuremath{\le} \textbar p\textbar{} \ensuremath{-} L are decided by p alone. The semantics is still inside the region
+after p, so none of them is an end, and in every completion p·c the region ends after \textbar p\textbar{} \ensuremath{-} L. Its text in p·c
+therefore starts with p{[}s:\textbar p\textbar\ensuremath{-}L{]}, and by (H2) every M(p·c) contains enc(p{[}s:\textbar p\textbar\ensuremath{-}L{]}) at the same place. \ensuremath{\blacksquare}
+
+Which regions satisfy the hypotheses:
+
+\begin{itemize}
+\item
+  \textbf{Marker-terminated regions.} A region that ends at the first occurrence of a marker satisfies (H1), with L the
+  longest marker length. It has a sharper bound: only the longest suffix that is a proper prefix of a marker is ever
+  held.
+\item
+  \textbf{JSON values.} A JSON value that ends at its closing bracket satisfies (H1) with L = 1.
+\item
+  \textbf{The seven formats:}
+
+  \begin{itemize}
+    \item
+    Hermes and DeepSeek arguments are JSON text passed through.
+  \item
+    Qwen3-XML string values are marker-terminated.
+  \item
+    GLM and DSML string values are marker-terminated until a call-close or next-parameter marker appears inside them.
+    From then on recovery applies (feature 4 below) and (H1) fails.
+  \item
+    Content satisfies (H2) except for runs of whitespace, which may be trimmed (feature 2).
+  \item
+    A string-or-null value violates (H2) only by its first four characters (\texttt{None}, \texttt{null}), so its delay stays
+    bounded.
+  \end{itemize}
+\end{itemize}
+
+In eager mode, then, these regions have delay bounded by marker length. Proposition 2 is sufficient, not necessary.
+
+\textbf{Checked mechanically.} The hypotheses are argued above from the format specs. Their conclusion can also be checked
+without a continuation bank. Our parser is the reference, so it is sound against it (Proposition 1) and shows no
+more than E. If the parser holds back at most L characters of a region, then so does E.
+
+\texttt{eval/\allowbreak{}holdback\_\allowbreak{}check.\allowbreak{}py} checks this on every region body made of up to three \emph{atoms}, plus 20,000 random longer
+bodies per region:
+
+\begin{itemize}
+\item
+  the atoms are every proper prefix of every marker that can end or interrupt the region, plus \texttt{x}, a space and a
+  newline;
+\item
+  full recovery markers are excluded, since recovery is unbounded (§3.3, feature 4);
+\item
+  JSON arguments are covered by a small JSON grammar whose strings are built from the same atoms, escapes and
+  non-ASCII characters.
+\end{itemize}
+
+It covers content in five formats (both policies), Qwen3 XML, GLM and DSML string values, and the JSON arguments
+of Hermes and DeepSeek V3/V3.1: 2.4 million inputs and 110 million prefixes in all (\texttt{results/\allowbreak{}holdback-{}check.\allowbreak{}txt}).
+
+\begin{itemize}
+\item
+  \textbf{No prefix was unsound.}
+\item
+  \textbf{The held text always had the predicted form.} It was a proper prefix of a terminator, for content after a
+  whitespace run, and empty for JSON.
+\item
+  \textbf{The maximum held matched the bound.} It equalled the longest proper marker prefix in every region (10 for
+  \texttt{\allowbreak{}\textless{}tool\_\allowbreak{}call}, 24 for XML's \texttt{\textbackslash{}n\allowbreak{}\textless{}/\allowbreak{}parameter\textgreater{}\allowbreak{}\textbackslash{}n\allowbreak{}\textless{}/\allowbreak{}function}), except DSML content (21 against 22). JSON arguments
+  held nothing.
+\end{itemize}
+
+\subsection{Five ways to lose it, each with a lower bound for every parser}
+
+Each feature below breaks one hypothesis or premise of Proposition 2. Each comes with two completions of the same
+prefix that disagree on n characters, so no parser can release those characters before the disagreement is resolved.
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+  \textbf{Strict policy} (premise: the call is in E). p = \texttt{\allowbreak{}\textless{}tool\_\allowbreak{}call\textgreater{}\allowbreak{}\textbackslash{}n\{"name":\allowbreak{}~\allowbreak{}"f",\allowbreak{}~\allowbreak{}"arguments":\allowbreak{}~\allowbreak{}\{"a":\allowbreak{}~\allowbreak{}"} x\ensuremath{^{n}}. With
+  \texttt{"\}\}\textbackslash{}n\allowbreak{}\textless{}/\allowbreak{}tool\_\allowbreak{}call\textgreater{}\allowbreak{}} the call exists with x\ensuremath{^{n}} in its argument. At end of stream there is no call. Every argument
+  character waits for the call's close.
+\item
+  \textbf{Whitespace trimming} (H2). Content whitespace directly before a call, or at end of stream, is dropped. With
+  p = \texttt{hi} + n spaces, the continuation \texttt{there} gives the content \texttt{hi}, n spaces, \texttt{there}. A call or end of stream
+  gives \texttt{hi}. The spaces wait for the next non-space character.
+\item
+  \textbf{Typed values with a string fallback} (H2). A tag-format value is coerced to its declared type, and falls back
+  to the raw string if it does not fit. With p = \texttt{\allowbreak{}\textless{}parameter=\allowbreak{}a\textgreater{}\allowbreak{}\textbackslash{}n} 1\ensuremath{^{n}}, closing the value gives \texttt{\{"a":\allowbreak{}~\allowbreak{}11…1\}}. One
+  more \texttt{x} gives \texttt{\{"a":\allowbreak{}~\allowbreak{}"11…1x"\}}. They disagree right after \texttt{\{"a":\allowbreak{}}, so the whole value waits for its close.
+\item
+  \textbf{Recovery that reinterprets text already read} (H1). CanIToolCall's rule 1 lets an unclosed value end at a
+  call-close or next-parameter marker. Text after such a marker is undecided until the value's close arrives (it
+  was text) or a value-open arrives first (the value ended at the marker). With p =
+  \texttt{\allowbreak{}\textless{}tool\_\allowbreak{}call\textgreater{}\allowbreak{}f\allowbreak{}\textless{}arg\_\allowbreak{}key\textgreater{}\allowbreak{}a\allowbreak{}\textless{}/\allowbreak{}arg\_\allowbreak{}key\textgreater{}\allowbreak{}\allowbreak{}\textless{}arg\_\allowbreak{}value\textgreater{}\allowbreak{}v\allowbreak{}\textless{}/\allowbreak{}tool\_\allowbreak{}call\textgreater{}\allowbreak{}} x\ensuremath{^{n}}, the continuation \texttt{\allowbreak{}\textless{}/\allowbreak{}arg\_\allowbreak{}value\textgreater{}\allowbreak{}\allowbreak{}\textless{}/\allowbreak{}tool\_\allowbreak{}call\textgreater{}\allowbreak{}} gives the
+  value \texttt{v\allowbreak{}\textless{}/\allowbreak{}tool\_\allowbreak{}call\textgreater{}\allowbreak{}}x\ensuremath{^{n}} and no content. End of stream gives the value \texttt{v} and x\ensuremath{^{n}} as content.
+\item
+  \textbf{End-of-stream decisions} (premise: the region's kind is fixed). Llama 3's output is a call only if \emph{all} of it
+  is \texttt{;}-separated call objects. With p = \texttt{\{"name":\allowbreak{}~\allowbreak{}"f",\allowbreak{}~\allowbreak{}"parameters":\allowbreak{}~\allowbreak{}\{"a":\allowbreak{}~\allowbreak{}"} x\ensuremath{^{n}}, the continuation \texttt{"\}\}} gives a
+  call. \texttt{"\}\}~\allowbreak{}tail} gives the whole text as content. Nothing of a Llama call can be streamed.
+\end{enumerate}
+
+All five pairs were checked against the parser (\texttt{eval/\allowbreak{}delay\_\allowbreak{}scaling.\allowbreak{}py}, \texttt{notes/\allowbreak{}prototype.\allowbreak{}md}).
+
+\textbf{The classical form.} Choffrut characterised the string functions that a subsequential transducer can compute
+(a deterministic finite-state machine that writes output as it reads). They are the functions of \emph{bounded
+variation} for d(u, v) = \textbar u\textbar{} + \textbar v\textbar{} \ensuremath{-} 2\textbar u \ensuremath{\wedge} v\textbar, where u \ensuremath{\wedge} v is the longest common prefix, plus a regularity
+condition \cite[Thm 6]{mohri1997} \cite{choffrut1978}. Every pair above violates bounded variation. The two inputs
+differ by a continuation of fixed length, so they stay within a constant d of each other for every n.~Under a
+content-first encoding of messages, their outputs are at distance at least n.~Unbounded inherent delay is the
+streaming face of unbounded variation.
+
+\textbf{The automaton form.} For queries on words given by deterministic automata, delay is unbounded exactly when a cycle
+of the automaton passes only through states that are not yet safe for selection. In that case a word pumps the
+cycle, and otherwise the delay is the longest path through such states \cite[Prop. 13, Thm. 4]{gnt2011}. Each pair above
+has this shape. It repeats one unit (x, a space, a digit) in a state where neither completion is ruled out yet. Our
+semantics track JSON nesting and declared types, so they are not finite-state, and the algorithm does not apply to
+them directly.
+
+\textbf{Unbounded delay is unbounded memory.} In node selection the two come apart. A query that selects the first letter
+of every word ending in \texttt{b} has unbounded delay but only one undecided candidate at a time \cite[after Prop.
+6]{gnt2011}. That is the shape of features 1 and 5. A candidate there costs one pointer. Here an undecided character has to
+be stored, so the two coincide.
+
+\textbf{Proposition 3.} Model a streaming parser as a machine whose output delta for each input depends only on its state
+and that input. Take a prefix q, a continuation c, and a set of payload characters \ensuremath{\Sigma}. Suppose that for all u \ensuremath{\in} \ensuremath{\Sigma}\ensuremath{^{n}}:
+
+\begin{itemize}
+\item
+  E(q·u) is the same message W;
+\item
+  the messages M(q·u·c) are pairwise distinct and have the same \emph{shape}: the same length in every field (content,
+  reasoning, number of calls, each call's name and arguments).
+\end{itemize}
+
+Then every sound streaming parser whose final output is M has at least \textbar \ensuremath{\Sigma}\textbar \ensuremath{^{n}} different states after the prefixes q·u.
+That is, it needs n·log\ensuremath{_{2}}\textbar \ensuremath{\Sigma}\textbar{} bits of memory.
+
+\emph{Proof.} Suppose q·u and q·u\ensuremath{'} lead to the same state, with u \ensuremath{\neq} u\ensuremath{'}. Then reading c and finishing appends the same
+delta \ensuremath{\Delta} to both, so the final messages are S(q·u)·\ensuremath{\Delta} and S(q·u\ensuremath{'})·\ensuremath{\Delta}. They have the same shape, so S(q·u) and S(q·u\ensuremath{'})
+have the same length in every field. Both are prefixes of W (soundness), so they are equal field by field. Then
+the final messages are equal, which contradicts distinctness. \ensuremath{\blacksquare}
+
+The five pairs of this section meet the hypotheses with \textbar \ensuremath{\Sigma}\textbar{} = 2, each payload character rendering as one character
+(\texttt{eval/\allowbreak{}memory\_\allowbreak{}witness.\allowbreak{}py}, all 1,024 payloads at n = 10, sampled inputs certified earliest). So whitespace
+trimming, typed values with a fallback, recovery rule 1, Llama's end-of-stream rule and the strict policy each force
+every correct parser to buffer the payload itself:
+
+\begin{itemize}
+\item
+  \textbf{Strict.} Every correct parser buffers each call until its close. CallDiff's fix, which holds calls to the end
+  of the stream, pays this memory and more.
+\item
+  \textbf{Bounded delay.} A parser at the bound of a format with bounded delay k holds at most k undecided characters at
+  any time, beyond its own nesting and type state.
+\end{itemize}
+
+\subsection{Table 1, and what it means for format design}
+
+Every input below is certified earliest by the checker (§4) in both policies, so the numbers belong to the format,
+not to our parser. Delay is the maximum over the n payload characters.
+
+\begin{table*}[t]
+\centering\small
+\caption{Delay of each feature, in characters, on inputs certified earliest in both policies; the maximum over the n payload characters.}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+input (payload of n characters) & eager delay, n = 10 / 100 / 1,000 & strict delay, n = 1,000 & class \\
+\midrule
+Hermes, string argument & 0 / 0 / 0 & 1,016 & bounded \\
+Qwen3 XML, string value & 0 / 0 / 0 & 1,038 & bounded \\
+Qwen3 XML, value made of \texttt{\allowbreak{}\textless{}/\allowbreak{}parameter}x repeated & 11 / 11 / 11 & 1,045 & bounded (marker length) \\
+Hermes, content made of \texttt{\allowbreak{}\textless{}tool\_\allowbreak{}cal}x repeated & 9 / 9 / 9 & 9 & bounded (marker length) \\
+DSML, \texttt{string=\allowbreak{}"true"} value & 0 / 0 / 0 & 1,034 & bounded \\
+Hermes, spaces inside content & 11 / 101 / 1,001 & 1,001 & trimming \\
+Qwen3 XML, integer value & 35 / 125 / 1,025 & 1,038 & typed \\
+GLM, integer value & 22 / 112 / 1,012 & 1,024 & typed \\
+DSML, \texttt{string=\allowbreak{}"false"} value & 28 / 118 / 1,018 & 1,034 & typed \\
+GLM, \texttt{\allowbreak{}\textless{}/\allowbreak{}tool\_\allowbreak{}call\textgreater{}\allowbreak{}} inside a value & 22 / 112 / 1,012 & 1,024 & recovery \\
+Llama, whole-JSON call & 14 / 104 / 1,004 & 1,004 & end of stream \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+(Full table, 19 input families under the fallback contract and 9 under the declared contract of §3.5, every row
+certified: \texttt{results/\allowbreak{}delay-{}scaling.\allowbreak{}txt}.)
+
+The unbounded classes are design choices, and each has a streamable alternative:
+
+\begin{itemize}
+\item
+  \textbf{Typed values:} every integer, boolean or object argument in Qwen3 XML, GLM and DSML waits for its close.
+
+  \begin{itemize}
+    \item
+    The cause is the fallback to the raw string, not the typing. §3.5 removes the fallback and measures the result.
+  \item
+    DSML's \texttt{string=\allowbreak{}"true|false"} attribute fixes the kind before the value starts, but a \texttt{false} value still falls
+    back.
+  \item
+    In real outputs most typed values are short (§3.5): the wait matters for object and array values, and for
+    engines that wait longer than the bound (vLLM shows such values only after the next parameter, §6).
+  \end{itemize}
+\item
+  \textbf{Trimming} costs only the length of a whitespace run, which is short in practice.
+\item
+  \textbf{Recovery rules} trade latency for robustness, and a contract writer can now state that trade precisely. Rule 1
+  makes delay unbounded, because whether a value ended at a marker depends on text arbitrarily far ahead. Suppose a
+  rule ended a value at a call-close marker only when the next value-open, or the end of the stream, follows at
+  once. That rule decides within one marker length of the call-close, so it keeps (H1).
+\item
+  \textbf{Strict} is a policy, not a format: it buys ``a call exists only when complete'' with a delay of the call's
+  length.
+\item
+  \textbf{Constrained decoding is a schema} (§2.2). If a grammar guarantees well-typed values, the fallback never
+  applies, so typed values become as streamable as under the declared contract of §3.5. The strict pair needs a
+  stream that ends inside a call. A decoder can still be cut there by a token limit, so a grammar removes that pair
+  only if a cut call is excluded too. We have not measured engines under constrained decoding.
+\end{itemize}
+
+\subsection{A streamable typed-value contract}
+
+Under the \textbf{declared} contract, the declared type alone decides how a tag-format value is read. A value whose
+declared types exclude \texttt{string} is read as JSON of one of those types. Anything else makes the call malformed, so
+strict drops it and eager flags it incomplete. It never becomes a string.
+
+Real models do not write strict JSON. In the held-out outputs (§5.3), Qwen3.5-0.8B writes \texttt{True}, \texttt{False} and minutes
+as \texttt{00}, so the contract
+accepts the same spellings as CanIToolCall's coercion:
+
+\begin{itemize}
+\item
+  \texttt{True}/\texttt{False}/\texttt{None} and \texttt{true}/\texttt{false}/\texttt{null};
+\item
+  numbers with a leading \texttt{+} or leading zeros, \texttt{.\allowbreak{}5} and \texttt{1.\allowbreak{}}.
+\end{itemize}
+
+Each is rendered as canonical JSON (\texttt{00} becomes \texttt{0}, \texttt{.\allowbreak{}5} becomes \texttt{0.\allowbreak{}5}). \texttt{NaN} and \texttt{Infinity} are rejected:
+Python's \texttt{json.\allowbreak{}loads} accepts them, but they are not JSON.
+
+The value then streams as it is read:
+
+\begin{itemize}
+\item
+  a literal is held until it is complete, at most 5 characters;
+\item
+  a number streams digit by digit, holding only a \texttt{+}, a run of leading zeros, or a \texttt{.\allowbreak{}} until its next character;
+\item
+  objects and arrays stream as JSON text.
+\end{itemize}
+
+Only the run of leading zeros is unbounded, and it is like trimming. The value lexer is property-tested against the
+fallback coercion (\texttt{eval/\allowbreak{}declared\_\allowbreak{}check.\allowbreak{}py}, 50,000 cases, 0 failures). An accepted value equals what the fallback
+coerces it to. A rejected value is one the fallback would turn into a string.
+
+\begin{table}[t]
+\centering\small
+\caption{Typed values under the fallback contract (CanIToolCall) and the declared contract.}
+\begin{tabularx}{\columnwidth}{>{\raggedright\arraybackslash}p{0.45\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+ & fallback (CanIToolCall) & declared \\
+\midrule
+eager delay, typed values (Qwen3 XML integer and object, GLM integer, DSML \texttt{string=\allowbreak{}"false"}), n = 1,000 & 1,012--1,027 & 0 \\
+certified earliest, fixtures / random texts (both policies) & yes / yes & yes / yes (41,877 / 410,442 prefixes, 0 / 0) \\
+CanIToolCall tag-format fixtures whose result changes, strict / eager & -- & 0 / 1 of 169 \\
+held-out Qwen3.5-0.8B outputs whose result changes, strict / eager & -- & 2 / 2 of 352 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+What changes:
+
+\begin{itemize}
+\item
+  \textbf{Held out.} The 2 held-out changes are both \texttt{\allowbreak{}\textless{}parameter=\allowbreak{}repeat\textgreater{}\allowbreak{}\allowbreak{}\textless{}/\allowbreak{}parameter\textgreater{}\allowbreak{}} for a boolean. The fallback reads
+  it as the string \texttt{""}, which is not a boolean either. The declared contract makes the call malformed.
+\item
+  \textbf{Fixtures.} The one fixture change is a GLM stream cut inside \texttt{3.\allowbreak{}14}. Under the fallback the cut drops the
+  number. Under the declared contract it was already streamed, so the incomplete call keeps it.
+\item
+  \textbf{Unchanged.} Results under the fallback contract are unchanged at every prefix of 2,381 inputs, against the
+  parser before the contract was added.
+\item
+  \textbf{GLM.} On the 352 held-out GLM-4.6V-Flash outputs (§5.3) the declared contract changes no result in either
+  policy. All 159 typed values in their calls fit their declared type.
+\item
+  \textbf{DSML.} On the 352 held-out DeepSeek V4.1 Flash outputs (§5.3) it changes no result either. All 144 typed
+  values fit their declared type.
+\end{itemize}
+
+How long typed values are in practice (Table 3):
+
+\begin{table*}[t]
+\centering\small
+\caption{Length of argument values in characters: typed (a non-string declared type) and string values.}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+ & values & typed & typed length median / max & string length median / max \\
+\midrule
+held-out Qwen3.5-0.8B (Qwen3 XML) & 733 & 180 (25\%) & 1.5 / 51 & 6 / 1,198 \\
+held-out GLM-4.6V-Flash (GLM) & 624 & 159 (25\%) & 2 / 51 & 8 / 1,451 \\
+held-out DeepSeek V4.1 Flash (DSML) & 613 & 144 (23\%) & 2 / 51 & 8 / 1,516 \\
+CanIToolCall fixtures, Qwen3 XML & 99 & 34 (34\%) & 2 / 89 & 6 / 3,838 \\
+CanIToolCall fixtures, GLM & 75 & 16 (21\%) & 4 / 100 & 6 / 2,999 \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+The unbounded delay is real, but the values it applies to are short. A contract writer gives up little by dropping
+the fallback, and gains a format in which every kind of value streams. The recovery rule (feature 4) is untouched.
+
+\section{Certifying earliestness}
+
+\subsection{The checker}
+
+E(p) quantifies over infinitely many completions. The checker (\texttt{eval/\allowbreak{}earliest.\allowbreak{}py}) evaluates M on a finite bank
+B(p) of completions and computes glb\_B(p). Since B(p) \ensuremath{\subseteq} C(p), glb\_B(p) \ensuremath{\sqsupseteq} E(p). Hence:
+
+\begin{itemize}
+\item
+  if S(p) = glb\_B(p), then S(p) \ensuremath{\sqsupseteq} E(p), and S is \emph{proved} not late at p.~The bank holds witnesses that disagree
+  right after S(p). Together with Proposition 1 (S(p) \ensuremath{\sqsubseteq} E(p) against its own semantics), S(p) = E(p);
+\item
+  if S(p) \ensuremath{\sqsubset} glb\_B(p), it is a \emph{candidate} lateness: either S is late, or the bank lacks a witness. Every candidate
+  is explained by hand.
+\end{itemize}
+
+The certificates in §4.3 are against the parser's own batch semantics. Conformance (§5.3) is what ties that
+semantics to the CanIToolCall contract. The mutants (§4.2) use the unmodified parser as a fixed reference, as §2.3
+requires.
+
+The bank holds:
+
+\begin{itemize}
+\item
+  the empty completion (end of stream) and the true remainder;
+\item
+  single characters;
+\item
+  every marker of the format, including those a format builds at run time;
+\item
+  completions of a marker that p ends inside;
+\item
+  closer sequences before markers;
+\item
+  JSON call bodies, and closers that complete any open JSON structure and add \texttt{"name"}/\texttt{"parameters"} at the top
+  level, alone or followed by a marker (a typed tag value that holds JSON);
+\item
+  real continuations spliced from other texts of the same format at the same 1--8 character context.
+\end{itemize}
+
+Candidates that turned out to be bank gaps were fixed by adding witnesses, never by changing what counts as late.
+The last one came from the seed-4242 run. A GLM parameter typed \texttt{object} held
+\texttt{\{"üü":\allowbreak{}~\allowbreak{}1,\allowbreak{}~\allowbreak{}"":\allowbreak{}~\allowbreak{}1,\allowbreak{}~\allowbreak{}"kkarg\_\allowbreak{}value\textgreater{}\allowbreak{}\allowbreak{}\textless{}/\allowbreak{}tool\_\allowbreak{}call\textgreater{}\allowbreak{}}. The parser showed only \texttt{"p1":\allowbreak{}}, because \texttt{":\allowbreak{}~\allowbreak{}1\}\allowbreak{}\textless{}/\allowbreak{}arg\_\allowbreak{}value\textgreater{}\allowbreak{}\allowbreak{}\textless{}/\allowbreak{}tool\_\allowbreak{}call\textgreater{}\allowbreak{}}
+still makes the value an object, but the bank had no JSON closer followed by a marker. Once that witness was added,
+the text and the whole run were 0.
+
+\subsection{Validation}
+
+\begin{itemize}
+\item
+  \textbf{Planted lateness.} A wrapper that hides the last content character of the streamed message: 1,407 late prefixes
+  reported, all correctly attributed.
+\item
+  \textbf{Mutants} (\texttt{eval/\allowbreak{}mutants\_\allowbreak{}earliest.\allowbreak{}py}, reference = unmodified parser, \texttt{results/\allowbreak{}mutants-{}earliest.\allowbreak{}txt}). Each
+  mutant is a one-line change to one of the three parser modules. The late ones keep the batch result on (almost)
+  every fixture text but stream later; the early ones show text that a later character can contradict. All 8 are
+  caught, in every policy where they apply:
+
+  \begin{table*}[t]
+  \centering\small
+  \caption{One-line mutants of the parser, checked against the unmodified parser: all 8 are caught.}
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+  \toprule
+  mutant & kind & policies & batch result unchanged & late prefixes & unsound prefixes \\
+  \midrule
+  content holds one extra char & late & both & 112/112 & 1,255 & 0 \\
+  whitespace waits for a held marker & late & both & 112/112 & 13 & 0 \\
+  whole-JSON content waits for the end & late & both & 112/112 & 14 & 0 \\
+  eager arguments wait for a string char & late & eager & 110/112 & 946 & 0 \\
+  XML value holds one extra char & late & eager & 57/58 & 4,554 & 0 \\
+  GLM/DSML value holds one extra char & late & eager & 108/111 & 6,664 & 0 \\
+  trailing whitespace emitted early & early & both & 91/112 & 0 & 2,300 \\
+  no content marker holdback & early & both & 32/112 & 0 & 14,244 \\
+  \bottomrule
+  \end{tabularx}
+  \end{table*}
+
+  The three eager-only mutants hold argument text that strict mode never streams, so in strict they change nothing.
+  The early mutants are caught only because the reference is the unmodified parser: against their own semantics
+  they would be sound by Proposition 1.
+\item
+  \textbf{Declared-contract mutants} (\texttt{eval/\allowbreak{}mutants\_\allowbreak{}declared.\allowbreak{}py}, \texttt{results/\allowbreak{}mutants-{}declared.\allowbreak{}txt}, eager, 169 fixtures and
+  300 random texts). ``Numbers wait for the close'' is 5,400 prefixes late, and ``literals wait for the close'' 2,271;
+  the unmodified lexer is 0.
+
+  \begin{itemize}
+    \item
+    Both are reported unsound at a few prefixes too: when a held value turns out bad they drop it and append later
+    arguments after the gap.
+  \item
+    The first run checked them against their own semantics and found nothing. In eager mode a cut-off stream keeps
+    only what the parser showed, so by Proposition 1 a mutant is never late against itself. With an independent
+    copy of the unmodified parser as the reference, both are caught. This is §2.3's trap, met again in practice.
+  \end{itemize}
+\end{itemize}
+
+\subsection{Coverage}
+
+Table 5 lists every input set the checker has certified, in both policies.
+
+\begin{table}[t]
+\centering\small
+\caption{Inputs certified by the checker.}
+\begin{tabularx}{\columnwidth}{>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+input set & texts & prefixes per policy & candidates, strict / eager \\
+\midrule
+CanIToolCall fixtures (17 Dec snapshot) & 281 & 63,162 & 0 / 0 \\
+random texts, seed 777, \ensuremath{\tfrac{1}{3}} corrupted & 2,100 & \textasciitilde430,000 & 0 / 0 \\
+random texts, seed 4242, \ensuremath{\tfrac{1}{3}} corrupted & 4,200 & 868,624 & 0 / 0 \\
+declared contract: tag-format fixtures & 169 & 41,877 & 0 / 0 \\
+declared contract: random tag-format texts, seed 4242 & 1,800 & 410,442 & 0 / 0 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{A parser at the bound}
+
+\subsection{Design}
+
+earlystream reads one character at a time and is driven by a small per-format spec (markers, body layout). Its state
+after p depends only on p, so chunk boundaries cannot change anything. Text is held only while it could still be a
+marker, or while recovery or type coercion is undecided. The batch parse is the same machine run to the end. Work
+per character is O(1) amortised, plus marker-length terms.
+
+\subsection{What the checker found in it}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+  \textbf{Unbounded:} a Llama output whose leading object closes without being a call (\texttt{\{"p":\allowbreak{}~\allowbreak{}1\}~\allowbreak{}tail}) was held to the
+  end of the stream. Its content delay grew with the text; it is 0 now (Table 1). Fixed: content is decided once
+  a part does not start with \texttt{\{}, is no longer a JSON prefix, is closed without being a call, or is followed by
+  anything but whitespace or \texttt{;}.
+\item
+  Whitespace before a held \texttt{\allowbreak{}\textless{}|python\_\allowbreak{}tag|\textgreater{}\allowbreak{}} prefix was held, though that marker keeps it: one character late.
+\item
+  GLM/DSML recovery was decided at the next value close instead of at the first value-open in the held text.
+\item
+  Typed values that no continuation can coerce any more fall back to the raw string, but they were held until the
+  value closed.
+\item
+  A string value suspended at a recovery marker before its first character did not show its opening quote,
+  although both outcomes are strings.
+\item
+  \textbf{Crash:} a continuation that put a raw control character or invalid escape in a JSON key made the Hermes and
+  DeepSeek lexer raise instead of treating the call as malformed. A fuzzer of random marker fragments and control
+  characters (\texttt{eval/\allowbreak{}crash\_\allowbreak{}fuzz.\allowbreak{}py}) reproduces it on the old code; the fixed code has 0 failures in 3,000 cases per
+  format.
+\end{enumerate}
+
+Fixes 1 and 4 need to know when text can no longer become valid JSON, or a value of a declared type. For this we use
+an incremental JSON-prefix automaton and a viability test for typed values. An unsound rejection here would make the
+parser early, so both are property-tested (\texttt{eval/\allowbreak{}jsonprefix\_\allowbreak{}check.\allowbreak{}py}, 50,000 cases):
+
+\begin{itemize}
+\item
+  the automaton accepts every prefix of valid JSON, and agrees with \texttt{json.\allowbreak{}loads} on whole texts;
+\item
+  a value the viability test rejects coerces to its raw text under every continuation tried.
+\end{itemize}
+
+The test caught one unsound rejection during development: a lone \texttt{+} for a \texttt{number} parameter, since \texttt{+0} coerces.
+
+\subsection{Conformance and cost}
+
+\begin{itemize}
+\item
+  \textbf{Conformance:} 281/281 CanIToolCall fixtures in both policies. vLLM 0.34.0 and SGLang 1.0.0 each pass 209/281 of
+  the same fixtures under their own parsers.
+\item
+  \textbf{Self-consistency:} 0 stream \ensuremath{\neq} non-stream, 0 non-monotone deltas, and 0 soundness violations over 63,162
+  prefixes.
+\item
+  \textbf{Held out:} 704 real outputs of Qwen3-0.6B and Qwen3.5-0.8B, never seen during design. There are 0
+  self-consistency failures (stream \ensuremath{\neq} non-stream, non-monotone, unsound prefix, invalid arguments). Of 91
+  disagreements with vLLM and SGLang, all triaged by hand, 60 are engine errors and 14 are judgment calls. In 3,
+  earlystream is weaker: the model stopped inside a value with no close tags, SGLang recovers the value, and
+  earlystream rejects the call.
+\item
+  \textbf{Held out, GLM:} 352 outputs of GLM-4.6V-Flash (10.3B, MIT, revision \texttt{411bb4d}), generated after the parser was
+  frozen. The prompts and tools are the same, and so are temperature 0.8, top-p 0.95 and 448 new tokens; the model's
+  own generation config adds top-k 2 (\texttt{heldout/\allowbreak{}generate\_\allowbreak{}glm\_\allowbreak{}modal.\allowbreak{}py}; one L40S on Modal, 399 s). 298 outputs contain
+  call markup, in GLM-4.5 layout. There are 0 self-consistency failures in either policy. 32 outputs disagree with an
+  engine; we read all of them:
+
+  \begin{itemize}
+    \item
+    28 are calls the model never finished: 19 at the token limit, 9 ended by an end token. earlystream reports no
+    call (strict) or a call marked incomplete (eager). The engines' handling is in §6.
+  \item
+    2 are values the model left open before \texttt{\allowbreak{}\textless{}/\allowbreak{}tool\_\allowbreak{}call\textgreater{}\allowbreak{}}. earlystream closes the value at \texttt{\allowbreak{}\textless{}/\allowbreak{}tool\_\allowbreak{}call\textgreater{}\allowbreak{}}, as
+    rule 1 of CanIToolCall's proposed recovery contract says. Both engines return the call without that argument,
+    which is the real-output counterpart of fixture \texttt{glm/\allowbreak{}glm47-{}missing-{}last-{}close-{}arg-{}value}.
+  \item
+    1 puts call markup inside a value (the prompt asks for a note about markup). Neither reading recovers what the
+    model meant; we count it as a judgment call.
+  \item
+    1 uses undeclared dotted keys (\texttt{filters.\allowbreak{}max\_\allowbreak{}price}). SGLang's non-streaming parser reads their values as JSON,
+    the others as strings: a judgment call.
+  \item
+    The harness splits reasoning at the first \texttt{\allowbreak{}\textless{}/\allowbreak{}think\textgreater{}\allowbreak{}}, as vLLM's reasoning parsers do. Three GLM outputs write a
+    second \texttt{\allowbreak{}\textless{}/\allowbreak{}think\textgreater{}\allowbreak{}} inside a value; splitting at the last one, our first choice, hid those three calls from the
+    engines.
+  \end{itemize}
+\item
+  \textbf{Held out, DSML:} 352 outputs of DeepSeek V4.1 Flash, generated after the parser was frozen. The model is too
+  large to host cheaply, so the outputs come from Fireworks' serverless endpoint (\texttt{deepseek-{}v4p1-{}flash}, 22 Dec
+  2026, US\$0.15). To keep the input exactly as DeepSeek specifies, the prompt is rendered with DeepSeek's own encoder
+  (\texttt{encoding/\allowbreak{}encoding.\allowbreak{}py}, revision \texttt{dba1be0}), sent as token ids, and the completion's token ids are kept and decoded
+  with the pinned tokenizer; the text the API returns equals the decoded ids in all 352
+  (\texttt{heldout/\allowbreak{}generate\_\allowbreak{}api\_\allowbreak{}dsml.\allowbreak{}py}). Prompts, tools and sampling are as above. 320 outputs contain DSML markup and 62
+  stop at the token limit. There are 0 self-consistency failures in either policy.
+
+  \begin{itemize}
+    \item
+    \textbf{Against DeepSeek's decoder.} DeepSeek's encoder ships a reference decoder (\texttt{parse\_\allowbreak{}message\_\allowbreak{}from\_\allowbreak{}completion\_\allowbreak{}text}).
+    On all 290 outputs that ended with an end token, earlystream's calls equal its calls, names and arguments. vLLM's
+    equal them on 289 and SGLang's on 218. The decoder rejects cut text, so the 62 cut outputs are compared with the
+    engines only.
+  \item
+    \textbf{vLLM, 46 outputs.} 45 are calls the model never finished (§6). In 1 the model writes \texttt{label} with
+    \texttt{string=\allowbreak{}"true"} and the text \texttt{null}, for a string-or-null parameter. DeepSeek's decoder and earlystream return the
+    string \texttt{"null"}. vLLM's DSML converter does too, but its parser engine then re-types every string argument by the
+    tool's schema and returns \texttt{null}, overriding the type the model declared.
+  \item
+    \textbf{SGLang, 73 outputs.} 72 have whitespace trimmed from string values: its DeepSeek V3.2 detector sets
+    \texttt{strip\_\allowbreak{}string\_\allowbreak{}param\_\allowbreak{}value~\allowbreak{}=\allowbreak{}~\allowbreak{}True}, and the V4.1 detector inherits it. In 64, \texttt{write\_\allowbreak{}file} loses the file's final
+    newline. In 8, \texttt{edit\_\allowbreak{}file} loses the leading indentation of both \texttt{old\_\allowbreak{}string} and \texttt{new\_\allowbreak{}string}, so an exact-match
+    edit looks for text that is not in the file. In the last one the token limit cut only the final \texttt{\textgreater{}\allowbreak{}} of
+    \texttt{\allowbreak{}\textless{}/\allowbreak{}\textbar{}DSML\textbar{}~\allowbreak{}calls\textgreater{}\allowbreak{}}, after the call had closed: earlystream and vLLM return the finished call, SGLang returns none.
+  \end{itemize}
+\item
+  \textbf{Cost:} for one 64 KB call, total parser time is 0.036--0.038 s for Hermes and DeepSeek V3/V3.1, against 1.70--7.98 s
+  for vLLM's parsers and 17--258 s for SGLang's. vLLM and SGLang re-parse the accumulated text on every delta, so their
+  per-token cost grows with output length; earlystream's stays at about 1.4 µs. For GLM and DSML, earlystream takes
+  0.08 s, and vLLM's newer linear parsers 0.165 and 0.218 s through its serving path.
+\end{itemize}
+
+\section{How far production parsers are from the bound}
+
+\textbf{Setup} (\texttt{bench/\allowbreak{}engines\_\allowbreak{}earliest.\allowbreak{}py}, \texttt{analysis/\allowbreak{}engines\_\allowbreak{}earliest.\allowbreak{}py}).
+
+\begin{itemize}
+\item
+  \textbf{Inputs:} 255 fixtures, each tokenized once with the format's pinned tokenizer and replayed one token per delta,
+  identically for every engine. Llama is skipped: no tokenizer is pinned.
+\item
+  \textbf{Engines:} vLLM 0.34.0 through its serving path (\texttt{ParserManager} \ensuremath{\rightarrow} \texttt{parse\_\allowbreak{}delta}); SGLang 1.0.0 through
+  \texttt{FunctionCallParser.\allowbreak{}parse\_\allowbreak{}stream\_\allowbreak{}chunk}.
+\item
+  \textbf{Reference:} our eager parser, certified earliest at every character prefix, so at each token boundary it shows
+  exactly E.
+\item
+  \textbf{Metrics:} for each expected call the engine gets right, we record three release tokens: the first token at
+  which the full name is visible, at which each decoded character of the string values is visible, and at which the
+  arguments parse to the expected object. delay = engine \ensuremath{-} reference.
+\end{itemize}
+
+\begin{table*}[t]
+\centering\small
+\caption{Engines against the earliest-emission bound on the fixtures, in tokens of each format's tokenizer.}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+engine & format & calls correct & name delay med / max & value delay mean / p90 / max (tokens) & chars late / early \\
+\midrule
+vLLM & Hermes & 43/44 & 0 / 0 & 0.0 / 0 / 1 & 1 / 0 \\
+vLLM & Qwen3 XML & 54/57 & 0 / 2 & 0.0 / 0 / 11 & 33 / 0 \\
+vLLM & DeepSeek V3 & 16/16 & 0 / 0 & 0.0 / 0 / 1 & 6 / 0 \\
+vLLM & DeepSeek V3.1 & 10/11 & 0 / 0 & 0 / 0 / 0 & 0 / 0 \\
+vLLM & GLM & 51/54 & 0 / 1 & 0.1 / 0 / 7 & 58 / 0 \\
+vLLM & DSML & 51/52 & 0 / 0 & 1.8 / 0 / 46 & 268 / 0 \\
+SGLang & Hermes & 37/44 & 0 / 0 & 1.1 / 1 / 7 & 4,592 (all) / 0 \\
+SGLang & Qwen3 XML & 55/57 & 0 / 0 & \textbf{671 / 1,435 / 1,609} & 4,624 / 62 \\
+SGLang & DeepSeek V3 & 16/16 & \textbf{20 / 85} & 20.2 / 60 / 77 & 302 (all) / 0 \\
+SGLang & DeepSeek V3.1 & 11/11 & 0 / 0 & 0.0 / 0 / 1 & 1 / 0 \\
+SGLang & GLM & 50/54 & 0 / 1 & \ensuremath{-}0.2 / 0 / 1 & 69 / 58 \\
+SGLang & DSML & 47/52 & \textbf{39 / 138} & 31.3 / 51 / 107 & 699 (all) / 0 \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+What the delays are, from the worst case of each row:
+
+\begin{itemize}
+\item
+  \textbf{vLLM} is at the bound except for typed values in tag formats (DSML \texttt{string=\allowbreak{}"false"}, GLM JSON objects, XML
+  \texttt{anyOf}). These appear only after the \emph{next} parameter, up to 46 tokens late.
+\item
+  \textbf{SGLang} holds whole calls in DeepSeek V3 and DSML. It holds whole values in Qwen3 XML: a 1,609-token \texttt{content}
+  argument appears in one piece. In Hermes it is one token behind on every character.
+\item
+  \textbf{Neither engine ever showed a partial or wrong name, or value text it later contradicted}, on these fixtures.
+\item
+  \textbf{SGLang's ``early'' characters are premature under the CanIToolCall contract, not contradictions on these
+  fixtures.} It streams typed GLM and XML values before they are complete. It also ends an XML value at
+  \texttt{\allowbreak{}\textless{}/\allowbreak{}parameter\textgreater{}\allowbreak{}} without the contract's lookahead: \texttt{\allowbreak{}\textless{}/\allowbreak{}parameter\textgreater{}\allowbreak{}} ends a value only if \texttt{\allowbreak{}\textless{}parameter=\allowbreak{}} or \texttt{\allowbreak{}\textless{}/\allowbreak{}function\textgreater{}\allowbreak{}}
+  follows. Both are right when the model's output is well formed.
+\end{itemize}
+
+\textbf{On real model outputs.} The held-out generations of Qwen3-0.6B (Hermes), Qwen3.5-0.8B (Qwen3 XML),
+GLM-4.6V-Flash (GLM) and DeepSeek V4.1 Flash (DSML) are replayed on the models' own token ids, after \texttt{\allowbreak{}\textless{}/\allowbreak{}think\textgreater{}\allowbreak{}} as in
+§5.3 (\texttt{bench/\allowbreak{}engines\_\allowbreak{}earliest.\allowbreak{}py~\allowbreak{}-{}-{}heldout}, \texttt{results/\allowbreak{}engines-{}earliest-{}heldout\{,\allowbreak{}-{}glm,\allowbreak{}-{}dsml\}.\allowbreak{}md}). The reference is
+certified earliest on all 265,328 prefixes of the 699 Qwen texts, all 152,177 prefixes of the 352 GLM texts and all
+203,108 prefixes of the 352 DeepSeek texts, in both policies (\texttt{eval/\allowbreak{}earliest\_\allowbreak{}heldout.\allowbreak{}py}). Expected calls are the reference's strict batch result.
+
+\begin{table*}[t]
+\centering\small
+\caption{Engines against the bound on real model outputs, replayed on the models' own tokens.}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+engine & format & outputs with calls & calls correct & name delay med / max & value delay mean / p90 / max (tokens) & chars late / early \\
+\midrule
+vLLM & Hermes & 193 & 241/241 & 0 / 0 & 0.2 / 1 / 2 & 801 / 0 \\
+vLLM & Qwen3 XML & 262 & 316/330 & 1 / 1 & 0.1 / 0 / 15 & 371 / 0 \\
+SGLang & Hermes & 193 & 241/241 & 0 / 0 & 1.5 / 2 / 7 & 6,815 (all) / 0 \\
+SGLang & Qwen3 XML & 262 & 316/330 & 0 / 0 & \textbf{57.7 / 152 / 313} & 17,066 / 112 \\
+vLLM & GLM & 270 & 267/270 & 1 / 1 & 0.1 / 0 / 12 & 440 / 0 \\
+SGLang & GLM & 270 & 267/270 & 0 / 0 & 0.2 / 1 / 2 & 4,534 / 128 \\
+vLLM & DSML & 275 & 334/335 & 0 / 0 & 0.1 / 0 / 16 & 556 / 0 \\
+SGLang & DSML & 275 & 262/335 & \textbf{31 / 73} & \textbf{18.8 / 32 / 61} & 3,526 (all) / 0 \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+The fixture findings carry over to real outputs:
+
+\begin{itemize}
+\item
+  \textbf{SGLang} holds XML values whole: a value appears a mean of 58 tokens after the reference shows it.
+\item
+  \textbf{vLLM} is within a token of the bound on average.
+\item
+  \textbf{No unsound events.} Neither engine showed a wrong name or value text that it later contradicted.
+\item
+  \textbf{Disagreements.} Each engine gets 14 XML calls wrong, 12 of them the same. All 15 outputs involved are among the
+  held-out disagreements triaged in §5.3. On GLM both get the same 3 calls wrong (§5.3).
+\item
+  \textbf{GLM} values stream within a token or two of the bound in both engines. SGLang's GLM parser is close to the
+  bound, though its XML parser is not, so the lateness belongs to a parser, not to the engine.
+\item
+  \textbf{SGLang holds whole DSML calls} on real outputs, as on the fixtures. Its detector emits nothing for an \texttt{invoke}
+  until the invoke has closed, so a name appears a median of 31 tokens after the reference shows it, and every value
+  character is late. Its value delays cover only the 262 calls it gets right. The 73 others, mostly long file
+  contents, are in §5.3, so the delays understate. vLLM gets one DSML call wrong, the re-typed \texttt{"null"} (§5.3).
+\end{itemize}
+
+\textbf{Calls the model never finished.} A call can end without its closing tag: the token limit cuts it, or the model
+emits an end token first. Its message under M has the call incomplete. earlystream's strict policy shows nothing
+for it, and eager shows it with \texttt{complete} false. Engines have no completeness field per call, so what they report
+is all the client gets (\texttt{heldout/\allowbreak{}unfinished\_\allowbreak{}calls.\allowbreak{}py}, \texttt{results/\allowbreak{}heldout-{}unfinished-{}calls.\allowbreak{}txt}):
+
+\begin{table*}[t]
+\centering\small
+\caption{What engines report for calls the model never finished.}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+outputs with an unfinished call & engine, path & no call & reported as a call & \ldots{} missing the open argument & arguments not valid JSON \\
+\midrule
+Qwen, 52 (34 at the token limit) & vLLM, non-streaming & 25 & 27 & 25 & 0 \\
+ & vLLM, streaming & 0 & 5 & 0 & 47 \\
+ & SGLang, non-streaming & 25 & 27 (23 with the cut value as final) & 0 & 0 \\
+ & SGLang, streaming & 1 & 0 & 0 & 51 \\
+GLM, 28 (19 at the token limit) & vLLM, non-streaming & 0 & 28 & 24 & 0 \\
+ & vLLM, streaming & 0 & 6 & 2 & 22 \\
+ & SGLang, non-streaming & 27 & 1 & 1 & 0 \\
+ & SGLang, streaming & 0 & 1 & 1 & 27 \\
+DeepSeek, 45 (all at the token limit) & vLLM, non-streaming & 0 & 45 & 43 & 0 \\
+ & vLLM, streaming & 0 & 2 & 0 & 43 \\
+ & SGLang, non-streaming & 45 & 0 & 0 & 0 \\
+ & SGLang, streaming & 45 & 0 & 0 & 0 \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+At the token limit vLLM reports \texttt{finish\_\allowbreak{}reason} \texttt{length}, which keeps the cut visible to a careful client
+(\texttt{resolve\_\allowbreak{}finish\_\allowbreak{}reason}). At an end token it reports \texttt{tool\_\allowbreak{}calls}. Then a call that was never finished arrives as a
+finished one, 3 times on Qwen and 9 on GLM through vLLM's non-streaming path (never on DeepSeek, whose 45 all
+stopped at the limit). Examples are \texttt{write\_\allowbreak{}file} with a path
+and no content, and \texttt{edit\_\allowbreak{}file} whose last argument key was never written. In streaming, most unfinished calls end
+as argument text that does not parse. That is detectable, but only once the stream is over. A completeness bit per
+call, decided as early as E decides it, would let a client act on a finished call at once and never on an unfinished
+one.
+
+\section{Does it matter end to end?}
+
+The lateness above is a latency cost to clients. Parser \emph{cost} is a throughput cost to the server, because both
+engines parse synchronously in the API server's event loop. We put earlystream into vLLM 0.34.0 as a tool-parser
+plugin. We then served Qwen3-0.6B with three parsers chosen per request:
+
+\begin{itemize}
+\item
+  \texttt{passthrough}: a no-op parser, the floor of vLLM's parse path;
+\item
+  vLLM's Hermes parser;
+\item
+  earlystream.
+\end{itemize}
+
+Each stream copies a synthetic text into one \texttt{write\_\allowbreak{}file} call.
+
+\begin{itemize}
+\item
+  \textbf{T4} (Kaggle, 4 vCPUs, 4--10 streams): throughput is the same for all three parsers (within 0.4\%). Parser time per
+  token is 187--254 µs for Hermes and 94--108 µs for earlystream, but the GPU is the bottleneck.
+\item
+  \textbf{H100} (Modal, 16--256 streams, 3 repeats, identical output tokens and content hashes across parsers, repeat
+  spread \ensuremath{\le} 2.6\%). At 256 streams, Hermes keeps 0.620× and earlystream 0.735× of passthrough throughput: 18.5\% more
+  tokens per second for earlystream. At 64--128 streams throughput is equal, but mean inter-token latency is 6.2 /
+  6.8 / 8.5 ms and 11.0 / 12.6 / 16.5 ms (passthrough / earlystream / Hermes). The run cost \$1.29.
+\item
+  \textbf{H100, run 2} (128 and 256 streams, 3 repeats, a fourth arm with the plugin exactly as in run 1; outputs
+  identical across arms; \texttt{results/\allowbreak{}server-{}ab-{}modal-{}v2/\allowbreak{}}). At 256 streams, Hermes keeps 0.573× and earlystream
+  0.713× of passthrough throughput: +24.4\%. Every earlystream repeat is above every Hermes repeat. The gain's size
+  varies between runs, but its direction does not. The run cost \$1.20.
+\end{itemize}
+
+earlystream still loses 26--29\% against passthrough at 256 streams. A CPU profile of the plugin, through the same
+vLLM call path on the 64 KB Hermes input (\texttt{bench/\allowbreak{}plugin\_\allowbreak{}chunks\_\allowbreak{}check.\allowbreak{}py}), shows where its per-token cost goes:
+
+\begin{table}[t]
+\centering\small
+\caption{Per-token cost of the earlystream plugin on vLLM's call path (CPU profile, 64 KB Hermes input).}
+\begin{tabularx}{\columnwidth}{>{\raggedright\arraybackslash}p{0.45\linewidth}>{\raggedright\arraybackslash}X}
+\toprule
+per token, Apple M4, one process & µs \\
+\midrule
+passthrough (one \texttt{DeltaMessage} per token) & 0.69 \\
+earlystream parser alone & 1.23 \\
+plugin as run on the H100 & 4.93 \\
+plugin now, \texttt{DeltaFunctionCall} passed as a model instead of a dumped and revalidated dict & 4.16 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{itemize}
+\item
+  \textbf{Mostly message building.} About 1.2 µs of the plugin's 4.2 µs above passthrough is parsing. The rest is
+  building vLLM's pydantic delta objects: a \texttt{DeltaMessage}, a \texttt{DeltaToolCall} and a \texttt{DeltaFunctionCall} per
+  argument token, where passthrough builds one.
+\item
+  \textbf{The fix is small.} Removing a dict round trip saves 0.8 µs, and the streamed chunks stay byte-identical
+  (674,366 chunks over 279 inputs and two chunkings). Skipping validation with \texttt{model\_\allowbreak{}construct} made it slower
+  (5.85 µs): in pydantic 2 it runs in Python.
+\item
+  \textbf{The remaining cost belongs to vLLM's delta protocol,} and vLLM's own parsers pay it too.
+\end{itemize}
+
+\textbf{The fix does not show up in the server.} In run 2 the old and the new plugin ran side by side. The new one
+spends 4\% less time parsing (6.28 against 6.54 s), but its throughput is 2.1\% lower, inside a 16--21\%
+repeat-to-repeat spread for both arms. So what keeps earlystream at 0.71--0.73 of passthrough is not this round
+trip. The cause is still open: more Python work per token in the event loop, but no single piece we have measured.
+
+\section{Limitations}
+
+\begin{itemize}
+\item
+  \textbf{Certification is per prefix, not a proof for all inputs.} It covers the fixtures and 6,300
+  random texts. A new kind of input could expose lateness the bank cannot see; every candidate so far was either
+  fixed or explained.
+\item
+  \textbf{Proposition 2 is a sufficient condition, not a characterisation.} That the regions of Hermes, DeepSeek,
+  Qwen3 XML, GLM and DSML satisfy (H1) and (H2) is argued from the formats' specs. Its conclusion is checked
+  bounded-exhaustively (§3.2), up to three marker-prefix atoms per body plus random longer bodies. That check is not
+  a proof for unbounded inputs. The five unbounded features are the ones in these seven formats; another format could
+  add another. The lower bounds (§3.3) are proofs, by witness pairs.
+\item
+  \textbf{Delay is measured on synthetic inputs} with a recognisable payload. On real outputs there is no alignment of
+  output to input characters, so fixture-level numbers are lag (\texttt{results/\allowbreak{}lag.\allowbreak{}txt}), with the caveat of §3.1.
+\item
+  \textbf{The semantics is CanIToolCall's contract,} with our choices where it is silent: \texttt{None} for a string-or-null
+  value reads as null, and an empty boolean value is ``\,``. A different contract gives a different E. The method
+  carries over; the numbers do not. The declared contract (§3.5) is ours. It is not part of CanIToolCall, and the
+  engines in §6 do not implement it.
+\item
+  \textbf{What the declared contract changes was measured on three models' outputs} (Qwen3.5-0.8B, GLM-4.6V-Flash and
+  DeepSeek V4.1 Flash, 352 each) and the fixtures. A model that writes typed values in a looser form than CanIToolCall's coercion accepts would lose calls
+  that the fallback keeps as strings.
+\item
+  \textbf{Engine measurement:} fixtures in six formats and real outputs of four models (two small Qwen models,
+  GLM-4.6V-Flash, 10B, and DeepSeek V4.1 Flash) in four formats, with no reasoning parser and tool calls only. Delays
+  are in tokens of the respective tokenizers. There are no real DeepSeek V3/V3.1 outputs. GLM sampling used the
+  model's own top-k 2, so its outputs are less varied than the Qwen ones. The DeepSeek outputs come from a hosted
+  endpoint: we pin the encoder and tokenizer and keep the returned token ids, but the served weights are known only by
+  the provider's model id.
+\item
+  \textbf{End-to-end:}
+
+  \begin{itemize}
+    \item
+    One model (0.6B, so decode is fast and the API server is stressed early) and one workload.
+  \item
+    One T4 run and two H100 runs. The H100 gain over Hermes was +18.5\% in one run and +24.4\% in the other: its
+    direction replicated, its size did not.
+  \item
+    Compared against vLLM's older Hermes parser only. vLLM's newer ParserEngine parsers were faster than the
+    earlystream plugin in our standalone head-to-head and were not measured in the server.
+  \end{itemize}
+\end{itemize}
+
+\section{Related work}
+
+\begin{itemize}
+\item
+  \textbf{Streaming tool-call parsers.}
+
+  \begin{itemize}
+    \item
+    llm-dialects: hand-written, character-at-a-time parsers for 14 dialects. It claims minimal holdback, chunk
+    invariance and arguments that concatenate to valid JSON, and tests every split point over 222 cases. It has no
+    DSML support and no definition of when output is decided \cite{llmdialects}.
+  \item
+    Hugging Face transformers' response templates: a declarative per-model spec with a streaming \texttt{ResponseParser}
+    that holds back partial end markers and casts arguments by schema \cite{hfresponseparsing}.
+  \item
+    llama.cpp's autoparser: derives a PEG parser from the chat template by rendering probe pairs and diffing them;
+    its documentation states no streaming guarantees \cite{llamacppautoparser}.
+  \item
+    The streaming parsers of vLLM and SGLang, measured here.
+  \end{itemize}
+
+  None of them states or checks earliestness.
+\item
+  \textbf{Correctness and security of engine parsers.} CallDiff shows that SGLang's streaming tool parsers diverge across
+  token boundaries and can drop calls before an authorization gate. Its fix buffers tool calls until end of stream
+  \cite{calldiff}. In our terms, that fix trades the earliest bound for whole-turn authorization. A parser whose state
+  depends only on the characters read is chunk-invariant by construction, so it cannot have the token-boundary
+  divergences CallDiff measures. By Proposition 1, its stream also never contradicts its own batch result.
+\item
+  \textbf{Earliest query answering.} For XPath/JSONPath-style queries over streamed trees, an answer node is output as
+  soon as it is guaranteed regardless of how the document ends; MSO-definable unary queries can be answered with
+  constant update time \cite{eqastreamed}. We apply the same criterion to a streaming \emph{transformation} whose output is a
+  growing message, with a semantics that includes recovery from malformed input. They show that some queries need
+  memory linear in the input, and note that the earlier line of work restricts attention to queries where delay and
+  concurrency can be bounded.
+\item
+  \textbf{Bounded delay and concurrency.} Gauwin, Niehren and Tison define the delay and concurrency (undecided
+  candidates) of a query. They show that both are bounded-or-not decidable in polynomial time for queries given by
+  deterministic automata \cite{gnt2011}.
+
+  \begin{itemize}
+    \item
+    On words, delay is computed by a direct construction and concurrency by reduction to automaton ambiguity.
+  \item
+    On trees, both go by reduction to the bounded valuedness of recognisable relations, for concurrency at a fixed
+    arity.
+  \item
+    Our delay is theirs, for output characters instead of selected nodes, and our C(p) is their universal schema.
+  \item
+    Our semantics are not finite-state, so we give a sufficient condition (Proposition 2) and lower bounds by
+    witness pairs instead of a decision procedure.
+  \item
+    Their bounded delay implies bounded concurrency, but not the converse. For an output transformation the two
+    coincide (Proposition 3).
+  \end{itemize}
+\item
+  \textbf{Sequential transducers.} Output as early as possible is the normal form behind the minimisation of sequential
+  transducers, and Choffrut's bounded-variation theorem says which string functions a subsequential transducer can
+  compute \cite{mohri1997}. Tool-call semantics are not finite-state: they track JSON nesting and declared types. They
+  also produce structured messages, not strings. So we use the theorem only to place the five unbounded features
+  (§3.3), and we check the bound per prefix instead of by construction.
+\end{itemize}
+
+\section{Conclusion}
+
+``As early as possible, and no earlier'' can be defined, checked and met for tool-call streaming. Once it is defined,
+the remaining delays separate cleanly. Some are inherent, and cost every parser memory as well as latency. Five
+features of current formats force them, and at least one of them, the string fallback for typed values, can be
+removed: without it every typed value streams, and on real outputs almost nothing else changes. Others belong to
+implementations, and a checker finds those. Production engines leave some of each on the table: SGLang holds whole
+XML values and whole DeepSeek calls and trims DeepSeek string values, and vLLM holds typed tag-format values for one
+parameter. The cost of parsing
+becomes visible in throughput only when the GPU is fast and streams are many.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{refs}
+
+\end{document}
+\endinput

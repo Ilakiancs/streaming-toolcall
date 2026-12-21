@@ -349,7 +349,7 @@ What changes:
 - **DSML.** On the 352 held-out DeepSeek V4.1 Flash outputs (§5.3) it changes no result either. All 144 typed
   values fit their declared type.
 
-How long typed values are in practice:
+How long typed values are in practice (Table 3):
 
 | | values | typed | typed length median / max | string length median / max |
 |---|---|---|---|---|
@@ -427,6 +427,8 @@ the text and the whole run were 0.
     copy of the unmodified parser as the reference, both are caught. This is §2.3's trap, met again in practice.
 
 ### 4.3 Coverage
+
+Table 5 lists every input set the checker has certified, in both policies.
 
 | input set | texts | prefixes per policy | candidates, strict / eager |
 |---|---|---|---|
