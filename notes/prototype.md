@@ -112,3 +112,25 @@ by the time half the output is produced; strict and end-of-stream buffering have
   lower than Hermes. Billed $1.29.
 * This is the first end-to-end throughput effect. It holds only against vLLM's older Hermes parser and only at high
   concurrency with a tiny model. The plugin wrapper probably accounts for much of earlystream's remaining 26%.
+
+## Prior art found 2026-12-21 (changes the novelty picture)
+
+Read from the projects' own docs, not their code:
+
+* **llm-dialects** (github.com/cB-Sigma/llm-dialects, Apache-2.0, README only): hand-written char-at-a-time streaming
+  parsers for 14 dialects including GLM and Qwen3-Coder. The README claims minimal marker holdback, identical events for
+  any chunking, argument deltas that concatenate to valid JSON, and every-split-point testing over 222 cases. Not
+  covered: DSML. Not stated: complexity. Self-reported: 10 of 14 dialects never run on a live model.
+* **Hugging Face transformers response templates** (docs v5.27.0): a declarative per-model spec in
+  tokenizer_config.json, with a streaming `ResponseParser` that holds partial end-markers back and casts arguments by
+  schema. Spec-driven streaming is therefore not new.
+* **llama.cpp autoparser** (docs/autoparser.md): derives a PEG parser from the Jinja template by rendering probe
+  pairs and diffing, plus hand-written workarounds and handlers. No stated streaming, earliest-emission or
+  chunk-invariance guarantees.
+* **Earliest query answering** (Gauwin, Niehren, Tison 2009; Gienieczko et al., arXiv 2606.07408): theory of
+  earliest output over streams, including bounded delay as a tractability condition.
+
+**Consequence:** "a spec-driven, chunk-invariant streaming parser with minimal holdback" is not a novel contribution
+by itself. What none of the above states: earliest emission as a proved property, which formats can be streamed at
+all (delay bounds), the interaction of recovery contracts with streaming, or the template as a test oracle for every
+engine.
