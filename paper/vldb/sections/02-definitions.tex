@@ -1,52 +1,97 @@
-\section{Definitions}\label{sec:defs}
+\section{Earliest Emission}\label{sec:defs}
+
+This section defines what a streaming parser shows, what it means for that to be correct, and what the best
+possible behaviour is. The definitions are relative to a batch semantics, and the last part of the section shows
+why that semantics has to be fixed independently of the parser being judged.
 
 \subsection{Messages and the prefix order}
 
-A message is a triple (content, reasoning, calls), where each call is a name, an argument string and a completeness
-flag. a \ensuremath{\sqsubseteq} b if a's content and reasoning are prefixes of b's, a has at most as many calls, corresponding calls have
-equal names, and each argument string of a is a prefix of b's. This is what a client can see grow: text is
-appended, calls are appended, and arguments are appended. For a set of messages, glb is the field-wise longest
-common prefix. A later call is included only if every earlier call is identical in all the messages.
+A parser's output is a \emph{message}: a triple $m = (\mathit{content}, \mathit{reasoning}, \mathit{calls})$ of
+two strings and a sequence of calls. A call $(n, x, f)$ has a name $n$, an argument string $x$ (JSON text), and a
+flag $f$ that says whether the call is complete. A streaming client sees a message grow: text is appended to the
+content and the reasoning, calls are appended, and argument text is appended to the last call. The order below
+captures exactly this growth.
+
+\begin{definition}[Prefix order]\label{def:order}
+For messages $a$ and $b$, $a \pre b$ if the content and reasoning of $a$ are prefixes of those of $b$, $a$ has at
+most as many calls as $b$, and each call $(n, x, f)$ of $a$ corresponds to the call $(n', x', f')$ of $b$ at the
+same position with $n = n'$, $x$ a prefix of $x'$, and $f \Rightarrow f'$. The greatest lower bound $\glb A$ of a
+set of messages $A$ takes the longest common prefix of each text field. Its calls are the longest common prefix of
+the call sequences: call $i$ is included if it has the same name in every message of $A$ and calls $1, \dots, i-1$
+are identical in all of them; its arguments are the longest common prefix of their arguments, and it is complete
+only if it is complete in all of them.
+\end{definition}
+
+A call name is atomic: \code{write_f} and \code{write_file} are different names, so a message that shows the first
+is not below a message that shows the second. Showing a partial name is therefore an error, not an early start.
+
+\subsection{Batch semantics and policies}
+
+A \emph{batch semantics} $\M$ maps a complete model output to a message. It fixes everything a format leaves open:
+how a value is typed, what happens to whitespace around a call, and what an output that ends inside a call, or that
+contains malformed markup, means. We take $\M$ from the CanIToolCall fixtures and recovery
+contract~\cite{canitoolcall}, which give the expected message for 281 outputs in seven formats, and make it explicit
+where they are silent (\S\ref{sec:limits}).
+
+Two policies give two semantics. Under the \pol{strict} policy, a call exists only once its own close marker has
+arrived; an unfinished or malformed call is not a call, as the recovery contract requires. Under the \pol{eager}
+policy, a call exists as soon as its name is complete, and its arguments stream; a call that ends unfinished is
+kept and flagged incomplete, so nothing that was shown is retracted. The two policies have different optima, and we
+treat both.
 
 \subsection{Sound and earliest}
 
-A batch semantics M maps a complete model output to a message. For a prefix p, let C(p) be all strings c (including
-the empty string: the model may stop) and define
+A streaming parser $S$ reads the output in chunks and emits deltas. Write $S(p)$ for the message it has shown after
+reading the prefix $p$. The best it could show is what every possible future agrees on.
 
-\[ E(p) \;=\; \mathrm{glb}\,\{\, M(p\cdot c) : c \in C(p) \,\}. \]
+\begin{definition}[Earliest output]\label{def:earliest}
+For a prefix $p$, let $\Cont(p)$ be the set of all strings, including the empty string (the model may stop after
+$p$). The \emph{earliest output} after $p$ is
+\begin{equation}\label{eq:earliest}
+  \Earl(p) \;=\; \glb\,\{\, \M(p \cat c) : c \in \Cont(p) \,\}.
+\end{equation}
+A parser $S$ is \emph{sound} if $S(p) \pre \Earl(p)$ for every prefix $p$, and \emph{earliest} if
+$S(p) = \Earl(p)$ for every prefix $p$.
+\end{definition}
 
-E(p) is what every possible future agrees on: the most any parser can show after p without risking a contradiction.
-A streaming parser S, which shows S(p) after reading p, is \textbf{sound} if S(p) \ensuremath{\sqsubseteq} E(p) for every p, and \textbf{earliest}
-if S(p) = E(p) for every p.~An earliest parser is automatically chunk-invariant: S(p) depends on p only, not on how
-p was split into deltas.
+$\Earl(p)$ is the most that any parser can show after $p$ without risking a contradiction. An earliest parser is
+automatically independent of how the output is split into chunks, since $\Earl(p)$ depends only on $p$; this
+removes the token-boundary divergences that CallDiff measures~\cite{calldiff}.
 
-C(p) is the set of \emph{all} strings. In the terms of Gauwin, Niehren and Tison, this is the universal schema: they
-restrict continuations to the documents a schema allows \cite[Def. 3, §4.4]{gnt2011}. A smaller set of continuations
-can only make E larger. Grammar-constrained decoding is such a schema, and §3.4 returns to it.
+\begin{example}\label{ex:running}
+In Figure~\ref{fig:overview}, under the eager policy, $\Earl(p_1)$ has the content \code{Sure.} and no call: one
+completion turns \code{<tool_ca} into a call marker, another leaves it as content. $\Earl(p_2)$ is the same,
+because the name may still grow. $\Earl(p_3)$ has the call \code{write_file} with the arguments
+\code|{"path": "a.py", "content": "print(1|, since every completion that keeps the call extends this text and a
+completion that cuts the output there yields an incomplete call with exactly this text. Under the strict policy,
+$\Earl(p_3)$ has no call, because the end of the stream right after $p_3$ yields no call at all.
+\end{example}
 
-Two policies give two semantics, and so two optima. Under \textbf{strict}, a call exists only once its own close marker
-arrives. Unfinished or malformed calls are not calls, as CanIToolCall's recovery contract requires. Under
-\textbf{eager}, a call is committed once its name is complete and its arguments stream. A call that ends unfinished is
-kept and flagged incomplete, and nothing already shown is retracted.
+$\Cont(p)$ contains every string. In the terms of Gauwin, Niehren and Tison this is the universal schema; they
+restrict completions to the documents a schema allows~\cite[Def.~3, \S4.4]{gnt2011}. A smaller set of completions
+can only make $\Earl(p)$ larger. Grammar-constrained decoding restricts completions in this way, and we return to
+it in \S\ref{sec:design}.
 
-\subsection{Soundness against yourself is free}\label{sec:free}
+\subsection{Soundness against oneself is free}\label{sec:free}
 
-\textbf{Proposition 1.} Let S be a parser that only appends to its message, and let its batch result be ``feed the whole
-text, then finish'': M\_S(t) = finish(S after t). Then S is sound with respect to M\_S.
+The obvious way to test a streaming parser is to compare its stream with its own batch result: feed the whole
+output, finish, and check that the stream never showed anything the batch result contradicts. This test cannot
+fail.
 
-\emph{Proof.} For any completion c, M\_S(p·c) is reached from the state after p by appending only. So S(p) \ensuremath{\sqsubseteq} M\_S(p·c) for
-every c, hence S(p) \ensuremath{\sqsubseteq} glb = E\_S(p). \ensuremath{\blacksquare}
+\begin{proposition}\label{prop:free}
+Let $S$ be a parser that only appends to its message, and let its batch semantics be
+$\M_S(t) = \finish(S \text{ after reading } t)$. Then $S$ is sound with respect to $\M_S$.
+\end{proposition}
 
-So ``stream equals non-stream'' and ``the stream never contradicts itself'' are consequences of construction, not
-achievements. What has to be checked is (a) that M\_S is the \emph{right} semantics (conformance against fixtures), and
+\begin{proof}
+For any completion $c$, the message $\M_S(p \cat c)$ is reached from the state after $p$ by appending only, so
+$S(p) \pre \M_S(p \cat c)$. As this holds for every $c$, $S(p) \pre \glb\{\M_S(p \cat c)\} = \Earl_S(p)$.
+\end{proof}
 
-\begin{enumerate}
-\def\labelenumi{(\alph{enumi})}
-\setcounter{enumi}{1}
-\item
-  that S is earliest for it. The reference must be fixed independently of the parser under test. Otherwise a
-  parser can hide lateness by also changing what a truncated stream means. Our mutant ``eager arguments wait for a
-  string char'' does exactly this: it holds argument text and drops it at end of stream. Against its own semantics it
-  is sound by Proposition 1 and passes every stream-equals-batch test; against the unmodified parser's semantics it is
-  946 prefixes late (§4.2).
-\end{enumerate}
+``The stream equals the batch result'' and ``the stream never contradicts itself'' are therefore consequences of
+construction, not achievements. What has to be checked is that $\M_S$ is the right semantics, which is conformance
+against fixtures, and that $S$ is earliest for it. The reference must be fixed independently of the parser under
+test. Otherwise a parser can hide lateness by also changing what a cut-off stream means. One of our mutants does
+exactly this: it holds argument text and drops it at the end of the stream. Against its own semantics it is sound
+by Proposition~\ref{prop:free} and passes every stream-equals-batch test; against the unmodified parser's semantics
+it is late at 946 prefixes (\S\ref{sec:checker}).
