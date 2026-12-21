@@ -1,6 +1,6 @@
 # As early as possible, and no earlier: earliest emission for streaming tool-call parsing
 
-*Draft v0.1, 21 December 2026. Private. Not submitted. Venue and license not chosen.*
+*Draft v0.2, 21 December 2026. Private. Not submitted. Venue and license not chosen.*
 
 ## Abstract
 
@@ -19,8 +19,7 @@ for bounded delay: bounded lookahead to find where a region ends, and per-charac
 formats, delay is bounded by marker length except where one of five features breaks the condition: the strict
 policy, whitespace trimming, typed values with a string fallback, recovery rules that reinterpret text already read,
 and end-of-stream decisions (Llama). For each we give a pair of continuations proving that no parser can do better,
-and each pair violates Choffrut's bounded variation. (3) A
-checker certifies earliestness prefix by prefix, using continuations as witnesses. On our parser it found five
+and each pair violates Choffrut's bounded variation. (3) A checker certifies earliestness prefix by prefix, using continuations as witnesses. On our parser it found five
 lateness bugs, one of them unbounded, and a crash, all now fixed. The parser is now certified earliest on all
 63,162 prefixes of the 281 CanIToolCall fixtures and on about 1.3 million prefixes of random and corrupted inputs,
 in both policies. (4) Measured token by token against the bound on 255 fixtures, vLLM 0.34 is at or near it for most
@@ -133,21 +132,32 @@ again, in the metric instead of the parser. Delay does not depend on what a cut-
 **Proposition 2** (eager policy). Suppose that after reading p, the reference semantics is inside a *region* that
 began at position s: the content, or the value of an argument of a call whose name is in E(p). Suppose the region's
 place in the message is the same for every completion of p, and:
-- **(H1) bounded lookahead:** whether the region ends at position k is determined by x[:k+L];
+- **(H1) bounded lookahead:** for every position k ≤ |p| − L in the region, whether the region ends at k is
+  determined by x[:k+L], and so by p;
 - **(H2) per-character rendering:** the region's text t contributes enc(t) to the message, where enc(uv) =
   enc(u)·enc(v) (the identity, or JSON string escaping), and nothing else in the message depends on t.
 
 Then E(p) contains enc(p[s:|p|−L]), so every character of the region is released at most L characters after it is read.
 
-*Proof.* Ends at positions k ≤ |p| − L are decided by p alone, and the semantics is still inside the region after p,
-so in every completion p·c the region ends after |p| − L. Its text in p·c therefore starts with p[s:|p|−L], and by
+*Proof.* By (H1), ends at positions k ≤ |p| − L are decided by p alone. The semantics is still inside the region
+after p, so none of them is an end, and in every completion p·c the region ends after |p| − L. Its text in p·c therefore starts with p[s:|p|−L], and by
 (H2) every M(p·c) contains enc(p[s:|p|−L]) at the same place. ∎
 
-A region that ends at the first occurrence of a marker satisfies (H1) with L the longest marker length. It has a
-sharper bound: only the longest suffix that is a proper prefix of a marker is ever held. A JSON value that ends at
-its closing bracket satisfies (H1) with L = 1. Hermes and DeepSeek arguments are JSON text passed through, and
-Qwen3-XML, GLM and DSML string values are marker-terminated text. So in eager mode their delay is bounded by marker
-length.
+Which regions satisfy the hypotheses:
+- **Marker-terminated regions.** A region that ends at the first occurrence of a marker satisfies (H1), with L the
+  longest marker length. It has a sharper bound: only the longest suffix that is a proper prefix of a marker is ever
+  held.
+- **JSON values.** A JSON value that ends at its closing bracket satisfies (H1) with L = 1.
+- **The seven formats:**
+  - Hermes and DeepSeek arguments are JSON text passed through.
+  - Qwen3-XML string values are marker-terminated.
+  - GLM and DSML string values are marker-terminated until a call-close or next-parameter marker appears inside them.
+    From then on recovery applies (feature 4 below) and (H1) fails.
+  - Content satisfies (H2) except for runs of whitespace, which may be trimmed (feature 2).
+  - A string-or-null value violates (H2) only by its first four characters (`None`, `null`), so its delay stays
+    bounded.
+
+In eager mode, then, these regions have delay bounded by marker length. Proposition 2 is sufficient, not necessary.
 
 ### 3.3 Five ways to lose it, each with a lower bound for every parser
 
@@ -211,8 +221,10 @@ The unbounded classes are design choices, and each has a streamable alternative:
   - DSML's `string="true|false"` attribute fixes the kind before the value starts, but a `false` value still falls
     back.
 - **Trimming** costs only the length of a whitespace run, which is short in practice.
-- **Recovery rules** trade latency for robustness. A contract writer can now state that trade precisely: rule 1 makes
-  delay unbounded, and a rule that only ends a value at a marker *followed by* a value-open would not.
+- **Recovery rules** trade latency for robustness, and a contract writer can now state that trade precisely. Rule 1
+  makes delay unbounded, because whether a value ended at a marker depends on text arbitrarily far ahead. Suppose a
+  rule ended a value at a call-close marker only when the next value-open, or the end of the stream, follows at
+  once. That rule decides within one marker length of the call-close, so it keeps (H1).
 - **Strict** is a policy, not a format: it buys "a call exists only when complete" with a delay of the call's
   length.
 
@@ -227,6 +239,10 @@ B(p) of completions and computes glb_B(p). Since B(p) ⊆ C(p), glb_B(p) ⊒ E(p
   right after S(p). Together with Proposition 1 (S(p) ⊑ E(p) against its own semantics), S(p) = E(p);
 - if S(p) ⊏ glb_B(p), it is a *candidate* lateness: either S is late, or the bank lacks a witness. Every candidate
   is explained by hand.
+
+The certificates in §4.3 are against the parser's own batch semantics. Conformance (§5.3) is what ties that
+semantics to the CanIToolCall contract. The mutants (§4.2) use the unmodified parser as a fixed reference, as §2.3
+requires.
 
 The bank holds:
 - the empty completion (end of stream) and the true remainder;
@@ -387,7 +403,7 @@ Each stream copies a synthetic text into one `write_file` call.
   0.713× of passthrough throughput: +24.4%. Every earlystream repeat is above every Hermes repeat. The gain's size
   varies between runs, but its direction does not. The run cost $1.20.
 
-earlystream still loses 26% against passthrough at 256 streams. A CPU profile of the plugin, through the same
+earlystream still loses 26–29% against passthrough at 256 streams. A CPU profile of the plugin, through the same
 vLLM call path on the 64 KB Hermes input (`bench/plugin_chunks_check.py`), shows where its per-token cost goes:
 
 | per token, Apple M4, one process | µs |
@@ -426,8 +442,11 @@ trip. The cause is still open: more Python work per token in the event loop, but
   carries over; the numbers do not.
 - **Engine measurement:** one fixture set of mostly short outputs, one tokenizer per format, no reasoning parser, tool
   calls only. Delays are in tokens of these tokenizers.
-- **End-to-end:** one model (0.6B, so decode is fast and the API server is stressed early), one workload, one run per
-  GPU, compared against vLLM's older Hermes parser only. vLLM's newer ParserEngine parsers were faster than the
+- **End-to-end:**
+  - One model (0.6B, so decode is fast and the API server is stressed early) and one workload.
+  - One T4 run and two H100 runs. The H100 gain over Hermes was +18.5% in one run and +24.4% in the other: its
+    direction replicated, its size did not.
+  - Compared against vLLM's older Hermes parser only. vLLM's newer ParserEngine parsers were faster than the
   earlystream plugin in our standalone head-to-head and were not measured in the server.
 
 ## 9 Related work
@@ -445,9 +464,9 @@ trip. The cause is still open: more Python work per token in the event loop, but
   None of them states or checks earliestness.
 - **Correctness and security of engine parsers.** CallDiff shows that SGLang's streaming tool parsers diverge across
   token boundaries and can drop calls before an authorization gate. Its fix buffers tool calls until end of stream
-  [CallDiff]. In our terms, that fix trades the earliest bound for whole-turn authorization. A parser whose state depends only on
-  the characters read is chunk-invariant by construction, so it cannot have the token-boundary divergences CallDiff
-  measures; by Proposition 1 its stream also never contradicts its own batch result.
+  [CallDiff]. In our terms, that fix trades the earliest bound for whole-turn authorization. A parser whose state
+  depends only on the characters read is chunk-invariant by construction, so it cannot have the token-boundary
+  divergences CallDiff measures. By Proposition 1, its stream also never contradicts its own batch result.
 - **Earliest query answering.** For XPath/JSONPath-style queries over streamed trees, an answer node is output as
   soon as it is guaranteed regardless of how the document ends; MSO-definable unary queries can be answered with
   constant update time [EQA-streamed]. We apply the same criterion to a streaming *transformation* whose output is a
@@ -469,10 +488,9 @@ trip. The cause is still open: more Python work per token in the event loop, but
 "As early as possible, and no earlier" can be defined, checked and met for tool-call streaming. Once it is defined,
 the remaining delays separate cleanly. Some are inherent. Five features of current formats force them, and typed
 values with a string fallback are the one that costs the most. Others belong to implementations, and a checker
-finds those. Production engines leave
-some of each on the table: SGLang holds whole XML values and whole DeepSeek calls, and vLLM holds typed tag-format
-values for one parameter. The cost of parsing becomes visible in throughput only when the GPU is fast and streams are
-many.
+finds those. Production engines leave some of each on the table: SGLang holds whole XML values and whole DeepSeek
+calls, and vLLM holds typed tag-format values for one parameter. The cost of parsing becomes visible in throughput
+only when the GPU is fast and streams are many.
 
 ## References (all read unless marked)
 
