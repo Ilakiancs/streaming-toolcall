@@ -1,0 +1,18 @@
+mutant                                     expect     policy batch same   late unsound  verdict
+content holds one extra char               late       strict   112/112    1255       0  caught
+content holds one extra char               late       eager    112/112    1255       0  caught
+whitespace waits for a held marker         late       strict   112/112      13       0  caught
+whitespace waits for a held marker         late       eager    112/112      13       0  caught
+whole-JSON content waits for the end       late       strict   112/112      14       0  caught
+whole-JSON content waits for the end       late       eager    112/112      14       0  caught
+eager arguments wait for a string char     late-eager eager    110/112     946       0  caught
+XML value holds one extra char             late-eager eager     57/58     4554       0  caught
+GLM/DSML value holds one extra char        late-eager eager    108/111    6664       0  caught
+trailing whitespace emitted early          early      strict    91/112       0    2300  caught
+trailing whitespace emitted early          early      eager     91/112       0    2300  caught
+no content marker holdback                 early      strict    32/112       0   14244  caught
+no content marker holdback                 early      eager     32/112       0   14244  caught
+missed 0
+
+(This run started before the bank gained "JSON closer + marker" witnesses (eval/earliest.py); later mutants may have
+loaded the extended bank. Extra witnesses can only lower the bank glb toward E, so a caught late mutant stays caught.)

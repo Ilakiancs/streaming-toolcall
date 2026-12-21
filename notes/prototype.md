@@ -212,3 +212,24 @@ since `+0` coerces), fixed. Two more gaps in the continuation bank were filled: 
 block opens, and continuations that close nested JSON and add a call body. Seed 777, 300 texts per format: 0
 candidates in every format and policy (about 430k prefixes per policy). Speed at 64 KB is unchanged (GLM 0.081 s,
 DSML 0.080 s).
+
+## Random-input certification, seed 4242, and one bank gap (2026-12-21)
+
+- 600 texts per format, a third corrupted, both policies. Strict: 0 candidates. Eager: 1 candidate, `fuzz/glm/186` at
+  prefix 423.
+- Triage: a bank gap, not lateness. Parameter `p1` is typed `object`, and the held text
+  `{"üü": 1, "": 1, "kkarg_value></tool_call>` can still become an object: the continuation
+  `": 1}</arg_value></tool_call>` gives `"p1": {...}`, and end of stream gives the raw string. The parser shows exactly
+  `"p1": `, which is the glb. The bank had JSON closers and marker closers but never a JSON closer followed by a
+  marker; added (`eval/earliest.py`, `bank`). The text is now 0/0 in both policies, and the full run is repeated on
+  the new bank.
+
+## Classical anchor for the unbounded classes
+
+- Mohri 1997 (Computational Linguistics vol. 23, §2, Theorem 6), stating Choffrut 1978 (thèse d'État, Paris 7; not
+  read): a partial string function is subsequential iff it has bounded variation for d(u,v) = |u|+|v|−2|u∧v|, and
+  preimages of rational sets are rational.
+- Both witness pairs violate bounded variation under a content-first message encoding. Llama: inputs at d = 5
+  (` tail`); GLM: d = 24 (`</arg_value></tool_call>`). In both, outputs are at distance ≥ 2n. Used in draft §3.3.
+- Mohri's survey text was extracted with a stdlib-only script (no PDF tools installed); the extraction drops some
+  glyphs, so the issue number is not cited.

@@ -1,0 +1,16 @@
+policy strict, 600 texts per format, seed 4242
+  deepseek-v3    texts   600 prefixes   148968 late     0 unsound-vs-bank     0
+  deepseek-v31   texts   600 prefixes   137939 late     0 unsound-vs-bank     0
+  dsml           texts   600 prefixes   182246 late     0 unsound-vs-bank     0
+  glm            texts   600 prefixes   116241 late     0 unsound-vs-bank     0
+  llama-json     texts   600 prefixes    39399 late     0 unsound-vs-bank     0
+  qwen3-hermes   texts   600 prefixes   131876 late     0 unsound-vs-bank     0
+  qwen3-xml      texts   600 prefixes   111955 late     0 unsound-vs-bank     0
+policy eager, 600 texts per format, seed 4242
+  deepseek-v3    texts   600 prefixes   148968 late     0 unsound-vs-bank     0
+  deepseek-v31   texts   600 prefixes   137939 late     0 unsound-vs-bank     0
+  dsml           texts   600 prefixes   182246 late     0 unsound-vs-bank     0
+  glm            texts   600 prefixes   116241 late     0 unsound-vs-bank     0
+  llama-json     texts   600 prefixes    39399 late     0 unsound-vs-bank     0
+  qwen3-hermes   texts   600 prefixes   131876 late     0 unsound-vs-bank     0
+  qwen3-xml      texts   600 prefixes   111955 late     0 unsound-vs-bank     0

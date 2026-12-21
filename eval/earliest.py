@@ -155,6 +155,7 @@ def bank(p, rest, marks, name=None):
             yield pre + body
     for c in json_closers(p):              # complete open JSON structures, adding a call body at the top level
         yield c
+        for m in marks: yield c + m        # ... then close the value that holds the JSON (typed tag values)
     for k in (8, 4, 2, 1):                 # real continuations from other fixtures at the same context
         for r in SPLICE.get(name, {}).get(p[-k:], ()):
             yield r

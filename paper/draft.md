@@ -15,13 +15,13 @@ E(p).
 Four results follow. (1) Soundness against a parser's own batch result is free: an append-only parser can never
 be early with respect to itself. So both properties have to be measured against a fixed reference, and a parser
 can hide lateness by redefining what a cut-off stream means. (2) For seven tool-call formats, delay is bounded by
-marker length except where the semantics makes it unbounded. Exactly two features do that: decisions that depend on
-the end of the stream (Llama's whole-output JSON calls), and recovery rules that reinterpret text already read
+marker length except where the semantics makes it unbounded. In these formats only two features do that: decisions
+that depend on the end of the stream (Llama's whole-output JSON calls), and recovery rules that reinterpret text already read
 (GLM and DeepSeek DSML). For each we give a pair of continuations proving that no parser can do better. (3) A
 checker certifies earliestness prefix by prefix, using continuations as witnesses. On our parser it found five
 lateness bugs, one of them unbounded, and a crash, all now fixed. The parser is now certified earliest on all
-63,162 prefixes of the 281 CanIToolCall fixtures and on about 430,000 prefixes of random and corrupted inputs, in
-both policies. (4) Measured token by token against the bound on 255 fixtures, vLLM 0.34 is at or near it for most
+63,162 prefixes of the 281 CanIToolCall fixtures and on about 1.3 million prefixes of random and corrupted inputs,
+in both policies. (4) Measured token by token against the bound on 255 fixtures, vLLM 0.34 is at or near it for most
 formats. SGLang 1.0 holds whole Qwen3-XML argument values (a mean of 671 tokens late) and whole DeepSeek V3 and DSML
 calls. On an H100 at 256 concurrent streams, the earliest parser gives 18.5% more throughput than vLLM's Hermes parser.
 
@@ -59,7 +59,7 @@ recovery contract, and make it explicit.
    the semantics that make it unbounded. For each, a pair of continuations proves the lower bound for every parser.
 3. A checker that certifies earliestness at each prefix with witness continuations, validated with planted-late
    mutants (§4). It found five lateness bugs and a crash in our own parser.
-4. A parser, earlystream, certified earliest on every prefix of the 281 CanIToolCall fixtures and of 2,100 random
+4. A parser, earlystream, certified earliest on every prefix of the 281 CanIToolCall fixtures and of 6,300 random
    and corrupted texts, in both policies. Its cost is linear in output length (§5).
 5. A token-level measurement of vLLM 0.34 and SGLang 1.0 against the bound (§6), and an end-to-end throughput
    measurement on a T4 and an H100 (§7).
@@ -104,7 +104,8 @@ achievements. What has to be checked is (a) that M_S is the *right* semantics (c
 (b) that S is earliest for it. The reference must be fixed independently of the parser under test. Otherwise a
 parser can hide lateness by also changing what a truncated stream means. Our mutant "eager arguments wait for a
 string char" does exactly this: it holds argument text and drops it at end of stream. Against its own semantics it
-is earliest; against the unmodified parser's semantics it is 946 prefixes late (§4.3).
+is sound by Proposition 1 and passes every stream-equals-batch test; against the unmodified parser's semantics it is
+946 prefixes late (§4.2).
 
 ## 3 Where delay comes from
 
@@ -118,8 +119,8 @@ earliest parser this is a property of the format and semantics, not of the imple
 
 In Hermes, Qwen3 XML and DeepSeek V3/V3.1, the only reason to wait is that the last few characters might be the
 start of a marker (`</tool_call>`, `</parameter>\n<parameter=`, `<｜tool▁call▁end｜>`). The wait ends as soon as the
-held text stops being a marker prefix. On the 281 fixtures the largest lag is 10 characters (Hermes, XML) to 21
-(DSML). On synthetic calls with one string argument of n = 10, 100 and 1,000 characters, the maximum lag is 10, 10
+held text stops being a marker prefix. On the 281 fixtures the largest lag in these formats is 10 characters
+(Hermes, XML) and 19 (DeepSeek V3, V3.1). On synthetic calls with one string argument of n = 10, 100 and 1,000 characters, the maximum lag is 10, 10
 and 10 (Table 1).
 
 ### 3.3 Unbounded: two features of the semantics
@@ -141,6 +142,15 @@ arrives (it was text) or a value-open arrives first (the value ended at the mark
 `</arg_value></tool_call>`, the value is `v</tool_call>`xⁿ and there is no content. At end of stream, the value is
 `v` and xⁿ is content after the call. The arguments disagree right after `v`, and the content is xⁿ in one and empty
 in the other. So E(p) holds all n characters, under both policies (lag 22, 112 and 1,012). DSML has the same rule.
+
+**The classical form of this.** For string-to-string functions, Choffrut characterised the functions that a
+subsequential transducer computes, a deterministic finite-state machine that writes output as it reads. They are
+the functions of *bounded variation* with respect to d(u, v) = |u| + |v| − 2|u ∧ v|, where u ∧ v is the longest
+common prefix, plus a regularity condition. Bounded variation means inputs close in d have outputs close in d
+[Mohri 1997, Thm 6, after Choffrut 1978]. Both witness pairs above violate it. Encode a message as a string, content
+first, then the calls. Then the two inputs of each pair stay within d = 5 (Llama: the suffix ` tail`) and d = 24
+(GLM: `</arg_value></tool_call>`) of each other for every n, while their outputs are at distance at least 2n. So
+neither semantics is a subsequential function. Unbounded inherent lag is the streaming face of unbounded variation.
 
 ### 3.4 Table 1 and what it means for format design
 
@@ -177,19 +187,38 @@ The bank holds:
 - completions of a marker that p ends inside;
 - closer sequences before markers;
 - JSON call bodies, and closers that complete any open JSON structure and add `"name"`/`"parameters"` at the top
-  level;
+  level, alone or followed by a marker (a typed tag value that holds JSON);
 - real continuations spliced from other texts of the same format at the same 1–8 character context.
 
 Candidates that turned out to be bank gaps were fixed by adding witnesses, never by changing what counts as late.
+The last one came from the seed-4242 run. A GLM parameter typed `object` held
+`{"üü": 1, "": 1, "kkarg_value></tool_call>`. The parser showed only `"p1": `, because `": 1}</arg_value></tool_call>`
+still makes the value an object, but the bank had no JSON closer followed by a marker. Once that witness was added,
+the text and the whole run were 0.
 
 ### 4.2 Validation
 
 - **Planted lateness.** A wrapper that hides the last content character of the streamed message: 1,407 late prefixes
   reported, all correctly attributed.
-- **Mutants** (`eval/mutants_earliest.py`, reference = unmodified parser). Nine late mutants keep the batch result
-  on full fixture texts but stream later, across all three parser modules, and all are caught: 13 to 6,664 late
-  prefixes each. Two early mutants are caught by the soundness side (2,300 and 14,244 unsound prefixes). *[Final
-  table on the released code: pending rerun.]*
+- **Mutants** (`eval/mutants_earliest.py`, reference = unmodified parser, `results/mutants-earliest.txt`). Each
+  mutant is a one-line change to one of the three parser modules. The late ones keep the batch result on (almost)
+  every fixture text but stream later; the early ones show text that a later character can contradict. All 8 are
+  caught, in every policy where they apply:
+
+  | mutant | kind | policies | batch result unchanged | late prefixes | unsound prefixes |
+  |---|---|---|---|---|---|
+  | content holds one extra char | late | both | 112/112 | 1,255 | 0 |
+  | whitespace waits for a held marker | late | both | 112/112 | 13 | 0 |
+  | whole-JSON content waits for the end | late | both | 112/112 | 14 | 0 |
+  | eager arguments wait for a string char | late | eager | 110/112 | 946 | 0 |
+  | XML value holds one extra char | late | eager | 57/58 | 4,554 | 0 |
+  | GLM/DSML value holds one extra char | late | eager | 108/111 | 6,664 | 0 |
+  | trailing whitespace emitted early | early | both | 91/112 | 0 | 2,300 |
+  | no content marker holdback | early | both | 32/112 | 0 | 14,244 |
+
+  The three eager-only mutants hold argument text that strict mode never streams, so in strict they change nothing.
+  The early mutants are caught only because the reference is the unmodified parser: against their own semantics
+  they would be sound by Proposition 1.
 
 ### 4.3 Coverage
 
@@ -197,7 +226,7 @@ Candidates that turned out to be bank gaps were fixed by adding witnesses, never
 |---|---|---|---|
 | CanIToolCall fixtures (17 Dec snapshot) | 281 | 63,162 | 0 / 0 |
 | random texts, seed 777, ⅓ corrupted | 2,100 | ~430,000 | 0 / 0 |
-| random texts, seed 4242, ⅓ corrupted | 4,200 | *pending* | *pending* |
+| random texts, seed 4242, ⅓ corrupted | 4,200 | 868,624 | 0 / 0 |
 
 ## 5 A parser at the bound
 
@@ -311,7 +340,7 @@ the server.
 
 ## 8 Limitations
 
-- **Certification is per prefix, not a proof for all inputs.** It covers the fixtures and 2,100 (*pending: 6,300*)
+- **Certification is per prefix, not a proof for all inputs.** It covers the fixtures and 6,300
   random texts. A new kind of input could expose lateness the bank cannot see; every candidate so far was either
   fixed or explained.
 - **The bounded-delay class (§3.2) is an observation with measurements, not a theorem.** The unbounded lower bounds
@@ -346,9 +375,14 @@ the server.
 - **Earliest query answering.** For XPath/JSONPath-style queries over streamed trees, an answer node is output as
   soon as it is guaranteed regardless of how the document ends; MSO-definable unary queries can be answered with
   constant update time [EQA-streamed]. We apply the same criterion to a streaming *transformation* whose output is a
-  growing message, with a semantics that includes recovery from malformed input. *[The earlier Gauwin–Niehren–Tison
-  line on bounded delay is the natural source for §3; its HAL page could not be fetched, so it is not cited until
-  read.]*
+  growing message, with a semantics that includes recovery from malformed input. *[Gauwin, Niehren and Tison,
+  "Bounded delay and concurrency for earliest query answering" (LATA 2009), is the natural source for §3. It is not
+  cited until read: its HAL page refused automated access.]*
+- **Sequential transducers.** Output as early as possible is the normal form behind the minimisation of sequential
+  transducers, and Choffrut's bounded-variation theorem says which string functions a subsequential transducer can
+  compute [Mohri 1997]. Tool-call semantics are not finite-state: they track JSON nesting and declared types. They
+  also produce structured messages, not strings. So we use the theorem only to place the two unbounded classes
+  (§3.3), and we check the bound per prefix instead of by construction.
 
 ## 10 Conclusion
 
@@ -369,10 +403,13 @@ many.
 - [HF] Hugging Face transformers, *Response Parsing* documentation (v5.27.0 links), read 21 Dec 2026.
 - [llama.cpp] ggml-org/llama.cpp, `docs/autoparser.md`, read 21 Dec 2026.
 - [CanIToolCall] fixtures, family notes and recovery contract, snapshot 6e43d2b, 17 Dec 2026.
+- [Mohri 1997] M. Mohri. *Finite-State Transducers in Language and Speech Processing.* Computational Linguistics
+  vol. 23, 1997. §2 (Theorems 5–8) read.
+- [Choffrut 1978] C. Choffrut. *Contributions à l'étude de quelques familles remarquables de fonctions
+  rationnelles.* Thèse de doctorat d'État, Université Paris 7, 1978. Cited and stated as in [Mohri 1997]. **Not read.**
 
 ## Before submission
 
-- Fill in the pending rows (§4.2, §4.3, §8) from the running jobs.
 - Read the full text of [EQA-streamed], and find a readable copy of the Gauwin–Niehren–Tison work on bounded delay.
 - Decide whether §3.2 can be proved for a named class of specs (markers only, no recovery, known types), or stays an
   observation.
