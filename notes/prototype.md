@@ -162,3 +162,36 @@ fixtures at the same context) two were real lateness bugs:
    it: one character late. Fixed.
 After the fixes, all 63,162 prefixes are certified earliest under both policies, and conformance (281/281), soundness,
 and all fuzzers are unchanged.
+
+**Robustness bug found by the checker.** A continuation that puts a raw control character or an invalid escape in a
+JSON key made the Hermes/DeepSeek lexer raise `JSONDecodeError`, crashing the parser instead of treating the call as
+malformed. Fixed: such a key matches no key, and such a name is not committed. The batch parse already rejected the
+body. `eval/crash_fuzz.py`: 0 failures in 3,000 cases per format, both policies; the pre-fix parser fails on it.
+
+**Lateness mutants** (`eval/mutants_earliest.py`, reference = unmodified parser). See `results/mutants-earliest.txt`.
+
+**Inherent lag** (`eval/lag.py`, `results/lag.txt`; `eval/lag_scaling.py`, `results/lag-scaling.txt`).
+lag(i) = i − max{ j ≤ i : M(x[:j]) ⊑ S(x[:i]) }, the input the output has not caught up with, measured against the
+policy's own truncation semantics. On the fixtures the parser is certified earliest, so this is the lag of the
+format, not of the implementation.
+
+| family of inputs, size n | max lag, n = 10 / 100 / 1000 | class |
+|---|---|---|
+| Hermes, Qwen3 XML, one long string argument | 10 / 10 / 10 | bounded by the longest marker |
+| llama, non-call JSON object, then n chars | 12 / 12 / 12 (24 / 114 / 1014 before the fix) | bounded |
+| GLM, `</tool_call>` inside a value, then n chars | 22 / 112 / 1012 | unbounded |
+| llama whole-JSON call with an n-char argument | 48 / 138 / 1038 | unbounded |
+
+Witness pairs for the unbounded rows. No parser with these semantics can emit any of the n characters before the
+decisive text arrives:
+* GLM, p = `<tool_call>f<arg_key>a</arg_key><arg_value>v</tool_call>` xⁿ. With the continuation
+  `</arg_value></tool_call>`, the value is `v</tool_call>xⁿ` and there is no content. At end of stream, recovery rule
+  1 ends the value at the marker: the value is `v` and xⁿ is text after the call. The arguments disagree right after
+  `v`, and the content is xⁿ in one case and empty in the other. So E(p) holds every x, under both policies.
+* llama, p = `{"name": "f", "parameters": {"a": "` xⁿ. With the continuation `"}}` the output is a call; with
+  `"}} tail` all of it is content. The content is empty in one case and everything in the other, and there is a call
+  in one and none in the other. So E(p) is empty: whole-output formats cannot stream a call at all.
+
+So the unbounded delays come from two features of the semantics, not from the parsers: decisions that depend on end
+of stream (whole-output formats), and recovery rules that reinterpret already-read text (rule 1). Without them, delay
+is bounded by marker holdback.
