@@ -1,0 +1,380 @@
+# As early as possible, and no earlier: earliest emission for streaming tool-call parsing
+
+*Draft v0.1, 21 December 2026. Private. Not submitted. Venue and license not chosen.*
+
+## Abstract
+
+LLM serving engines turn a model's raw output into tool calls while it streams. A streaming parser can fail in two
+ways. It can show text too early, and then the stream contradicts what the model meant. Or it can hold text too
+long, and then agents wait and the server spends the time. Engines and libraries today make ad hoc choices between
+the two, and no definition of the best possible behaviour exists to judge them by. We give one. For a reference
+batch semantics M, the earliest output after a prefix p is E(p), the longest output that every completion of p
+agrees on. A streaming parser is sound if it never shows more than E(p), and earliest if it always shows exactly
+E(p).
+
+Four results follow. (1) Soundness against a parser's own batch result is free: an append-only parser can never
+be early with respect to itself. So both properties have to be measured against a fixed reference, and a parser
+can hide lateness by redefining what a cut-off stream means. (2) For seven tool-call formats, delay is bounded by
+marker length except where the semantics makes it unbounded. Exactly two features do that: decisions that depend on
+the end of the stream (Llama's whole-output JSON calls), and recovery rules that reinterpret text already read
+(GLM and DeepSeek DSML). For each we give a pair of continuations proving that no parser can do better. (3) A
+checker certifies earliestness prefix by prefix, using continuations as witnesses. On our parser it found five
+lateness bugs, one of them unbounded, and a crash, all now fixed. The parser is now certified earliest on all
+63,162 prefixes of the 281 CanIToolCall fixtures and on about 430,000 prefixes of random and corrupted inputs, in
+both policies. (4) Measured token by token against the bound on 255 fixtures, vLLM 0.34 is at or near it for most
+formats. SGLang 1.0 holds whole Qwen3-XML argument values (a mean of 671 tokens late) and whole DeepSeek V3 and DSML
+calls. On an H100 at 256 concurrent streams, the earliest parser gives 18.5% more throughput than vLLM's Hermes parser.
+
+## 1 Introduction
+
+A model that calls tools writes the call as text in its own format: JSON inside `<tool_call>` tags (Hermes,
+Qwen3), XML-like parameters (Qwen3-Coder), `<arg_key>`/`<arg_value>` pairs (GLM), DeepSeek's DSML markup, or a bare
+JSON object for the whole output (Llama 3). The serving engine has to separate content, reasoning and calls *while
+tokens arrive*, so that clients can start acting on a call, and show its arguments, before generation ends.
+
+Doing this right is harder than it looks, and engines get it wrong in both directions:
+
+- **Too early.** A parser that shows `<tool_ca` as content, or starts a call whose name is still growing, shows
+  something no later text can take back. CallDiff measures 1,023 streaming divergences in 1,356 token-boundary
+  variants on SGLang 0.5.23 [CallDiff]. It shows that in the right setting they become authorization bypasses.
+- **Too late.** A parser that waits for the end of a call, or of the stream, is safe. But an agent writing a file
+  sees nothing until the whole file is written, and the server holds the text in memory. CallDiff's fix buffers
+  tool-call bytes until end of stream; the paper does not measure what that costs.
+
+There is no stated optimum between these. Libraries promise "nothing emitted that might be taken back" and that a
+split marker "is held, minimally, until it is decided" [llm-dialects]. Hugging Face's response parser holds tokens
+"until we're sure" [HF]. Neither defines when "decided" is, or checks that it is reached.
+
+We define it, following earliest query answering for streamed trees, where an answer is output "as soon as the
+node is guaranteed to be an answer" [EQA-streamed]. Here what is output is a growing message (content, reasoning,
+calls with argument text), not a set of nodes. The optimum depends on a batch semantics M: what the finished
+output means, including what a cut-off or malformed output means. We take M from CanIToolCall's fixtures and
+recovery contract, and make it explicit.
+
+**Contributions.**
+1. A definition of sound and earliest streaming for tool-call parsing, relative to a reference batch semantics
+   (§2). The observation that soundness against a parser's own batch result is free, so both properties need a
+   fixed reference, and lateness can hide in truncation semantics (§2.3).
+2. A classification of where delay comes from (§3). Delay is bounded by marker length, except for two features of
+   the semantics that make it unbounded. For each, a pair of continuations proves the lower bound for every parser.
+3. A checker that certifies earliestness at each prefix with witness continuations, validated with planted-late
+   mutants (§4). It found five lateness bugs and a crash in our own parser.
+4. A parser, earlystream, certified earliest on every prefix of the 281 CanIToolCall fixtures and of 2,100 random
+   and corrupted texts, in both policies. Its cost is linear in output length (§5).
+5. A token-level measurement of vLLM 0.34 and SGLang 1.0 against the bound (§6), and an end-to-end throughput
+   measurement on a T4 and an H100 (§7).
+
+## 2 Definitions
+
+### 2.1 Messages and the prefix order
+
+A message is a triple (content, reasoning, calls), where each call is a name, an argument string and a completeness
+flag. a ⊑ b if a's content and reasoning are prefixes of b's, a has at most as many calls, corresponding calls have
+equal names, and each argument string of a is a prefix of b's. This is what a client can see grow: text is
+appended, calls are appended, and arguments are appended. For a set of messages, glb is the field-wise longest
+common prefix. A later call is included only if every earlier call is identical in all the messages.
+
+### 2.2 Sound and earliest
+
+A batch semantics M maps a complete model output to a message. For a prefix p, let C(p) be all strings c (including
+the empty string: the model may stop) and define
+
+    E(p) = glb { M(p·c) : c ∈ C(p) }.
+
+E(p) is what every possible future agrees on: the most any parser can show after p without risking a contradiction.
+A streaming parser S, which shows S(p) after reading p, is **sound** if S(p) ⊑ E(p) for every p, and **earliest**
+if S(p) = E(p) for every p. An earliest parser is automatically chunk-invariant: S(p) depends on p only, not on how
+p was split into deltas.
+
+Two policies give two semantics, and so two optima. Under **strict**, a call exists only once its own close marker
+arrives. Unfinished or malformed calls are not calls, as CanIToolCall's recovery contract requires. Under
+**eager**, a call is committed once its name is complete and its arguments stream. A call that ends unfinished is
+kept and flagged incomplete, and nothing already shown is retracted.
+
+### 2.3 Soundness against yourself is free
+
+**Proposition 1.** Let S be a parser that only appends to its message, and let its batch result be "feed the whole
+text, then finish": M_S(t) = finish(S after t). Then S is sound with respect to M_S.
+
+*Proof.* For any completion c, M_S(p·c) is reached from the state after p by appending only. So S(p) ⊑ M_S(p·c) for
+every c, hence S(p) ⊑ glb = E_S(p). ∎
+
+So "stream equals non-stream" and "the stream never contradicts itself" are consequences of construction, not
+achievements. What has to be checked is (a) that M_S is the *right* semantics (conformance against fixtures), and
+(b) that S is earliest for it. The reference must be fixed independently of the parser under test. Otherwise a
+parser can hide lateness by also changing what a truncated stream means. Our mutant "eager arguments wait for a
+string char" does exactly this: it holds argument text and drops it at end of stream. Against its own semantics it
+is earliest; against the unmodified parser's semantics it is 946 prefixes late (§4.3).
+
+## 3 Where delay comes from
+
+### 3.1 Lag
+
+For a text x, let c(i) = max{ j ≤ i : M(x[:j]) ⊑ S(x[:i]) }: the latest cut whose truncated batch parse has
+already been shown. lag(i) = i − c(i) counts the input characters that the output has not caught up with. For an
+earliest parser this is a property of the format and semantics, not of the implementation.
+
+### 3.2 Bounded: marker holdback
+
+In Hermes, Qwen3 XML and DeepSeek V3/V3.1, the only reason to wait is that the last few characters might be the
+start of a marker (`</tool_call>`, `</parameter>\n<parameter=`, `<｜tool▁call▁end｜>`). The wait ends as soon as the
+held text stops being a marker prefix. On the 281 fixtures the largest lag is 10 characters (Hermes, XML) to 21
+(DSML). On synthetic calls with one string argument of n = 10, 100 and 1,000 characters, the maximum lag is 10, 10
+and 10 (Table 1).
+
+### 3.3 Unbounded: two features of the semantics
+
+**End-of-stream decisions.** For Llama 3's JSON format, the output is a call only if *all* of it, after trimming, is
+`;`-separated JSON objects with a string `name` and an object `parameters`/`arguments`. Otherwise the whole output is
+content.
+
+*Witness.* p = `{"name": "f", "parameters": {"a": "` xⁿ. With the continuation `"}}`, the output is a call. With
+`"}} tail`, all of it is content. The content is empty in one and the whole text in the other; there is a call in
+one and none in the other. So E(p) is empty for every n: **no parser can stream any part of a Llama JSON call**. Lag
+grows with the input (48, 138 and 1,038 at n = 10, 100 and 1,000).
+
+**Recovery that reinterprets text already read.** CanIToolCall's rule 1 lets a value that never closes end at a
+call-close or next-parameter marker. Text after such a marker inside a value is ambiguous until the value's close
+arrives (it was text) or a value-open arrives first (the value ended at the marker).
+
+*Witness (GLM).* p = `<tool_call>f<arg_key>a</arg_key><arg_value>v</tool_call>` xⁿ. With the continuation
+`</arg_value></tool_call>`, the value is `v</tool_call>`xⁿ and there is no content. At end of stream, the value is
+`v` and xⁿ is content after the call. The arguments disagree right after `v`, and the content is xⁿ in one and empty
+in the other. So E(p) holds all n characters, under both policies (lag 22, 112 and 1,012). DSML has the same rule.
+
+### 3.4 Table 1 and what it means for format design
+
+| input family, size n | max lag, n = 10 / 100 / 1,000 | class |
+|---|---|---|
+| Hermes, Qwen3 XML: one long string argument | 10 / 10 / 10 | bounded (marker length) |
+| Llama: non-call JSON object, then n characters | 12 / 12 / 12 | bounded |
+| GLM: `</tool_call>` inside a value, then n characters | 22 / 112 / 1,012 | unbounded (recovery) |
+| Llama: whole-JSON call with an n-character argument | 48 / 138 / 1,038 | unbounded (end of stream) |
+
+The row "Llama: non-call JSON object" was 24 / 114 / 1,014 in our parser before the checker found the bug (§5.2).
+That was implementation lateness, not inherent.
+
+So the two unbounded classes are design choices. A format with an explicit end-of-call marker, or a recovery
+contract that never reinterprets text already read, has bounded delay. A contract writer who adds a recovery rule
+trades streaming latency for robustness, and that trade can now be stated precisely.
+
+## 4 Certifying earliestness
+
+### 4.1 The checker
+
+E(p) quantifies over infinitely many completions. The checker (`eval/earliest.py`) evaluates M on a finite bank
+B(p) of completions and computes glb_B(p). Since B(p) ⊆ C(p), glb_B(p) ⊒ E(p). Hence:
+
+- if S(p) = glb_B(p), then S(p) ⊒ E(p), and S is *proved* not late at p. The bank holds witnesses that disagree
+  right after S(p). Together with Proposition 1 (S(p) ⊑ E(p) against its own semantics), S(p) = E(p);
+- if S(p) ⊏ glb_B(p), it is a *candidate* lateness: either S is late, or the bank lacks a witness. Every candidate
+  is explained by hand.
+
+The bank holds:
+- the empty completion (end of stream) and the true remainder;
+- single characters;
+- every marker of the format, including those a format builds at run time;
+- completions of a marker that p ends inside;
+- closer sequences before markers;
+- JSON call bodies, and closers that complete any open JSON structure and add `"name"`/`"parameters"` at the top
+  level;
+- real continuations spliced from other texts of the same format at the same 1–8 character context.
+
+Candidates that turned out to be bank gaps were fixed by adding witnesses, never by changing what counts as late.
+
+### 4.2 Validation
+
+- **Planted lateness.** A wrapper that hides the last content character of the streamed message: 1,407 late prefixes
+  reported, all correctly attributed.
+- **Mutants** (`eval/mutants_earliest.py`, reference = unmodified parser). Nine late mutants keep the batch result
+  on full fixture texts but stream later, across all three parser modules, and all are caught: 13 to 6,664 late
+  prefixes each. Two early mutants are caught by the soundness side (2,300 and 14,244 unsound prefixes). *[Final
+  table on the released code: pending rerun.]*
+
+### 4.3 Coverage
+
+| input set | texts | prefixes per policy | candidates, strict / eager |
+|---|---|---|---|
+| CanIToolCall fixtures (17 Dec snapshot) | 281 | 63,162 | 0 / 0 |
+| random texts, seed 777, ⅓ corrupted | 2,100 | ~430,000 | 0 / 0 |
+| random texts, seed 4242, ⅓ corrupted | 4,200 | *pending* | *pending* |
+
+## 5 A parser at the bound
+
+### 5.1 Design
+
+earlystream reads one character at a time and is driven by a small per-format spec (markers, body layout). Its state
+after p depends only on p, so chunk boundaries cannot change anything. Text is held only while it could still be a
+marker, or while recovery or type coercion is undecided. The batch parse is the same machine run to the end. Work
+per character is O(1) amortised, plus marker-length terms.
+
+### 5.2 What the checker found in it
+
+1. **Unbounded:** a Llama output whose leading object closes without being a call (`{"p": 1} tail`) was held to the
+   end of the stream. Fixed: content is decided once a part does not start with `{`, is no longer a JSON prefix, is
+   closed without being a call, or is followed by anything but whitespace or `;`.
+2. Whitespace before a held `<|python_tag|>` prefix was held, though that marker keeps it: one character late.
+3. GLM/DSML recovery was decided at the next value close instead of at the first value-open in the held text.
+4. Typed values that no continuation can coerce any more fall back to the raw string, but they were held until the
+   value closed.
+5. A string value suspended at a recovery marker before its first character did not show its opening quote,
+   although both outcomes are strings.
+6. **Crash:** a continuation that put a raw control character or invalid escape in a JSON key made the Hermes and
+   DeepSeek lexer raise instead of treating the call as malformed. A fuzzer of random marker fragments and control
+   characters (`eval/crash_fuzz.py`) reproduces it on the old code; the fixed code has 0 failures in 3,000 cases per
+   format.
+
+Fixes 1 and 4 need to know when text can no longer become valid JSON, or a value of a declared type. For this we use
+an incremental JSON-prefix automaton and a viability test for typed values. An unsound rejection here would make the
+parser early, so both are property-tested (`eval/jsonprefix_check.py`, 50,000 cases):
+- the automaton accepts every prefix of valid JSON, and agrees with `json.loads` on whole texts;
+- a value the viability test rejects coerces to its raw text under every continuation tried.
+
+The test caught one unsound rejection during development: a lone `+` for a `number` parameter, since `+0` coerces.
+
+### 5.3 Conformance and cost
+
+- **Conformance:** 281/281 CanIToolCall fixtures in both policies. vLLM 0.34.0 and SGLang 1.0.0 each pass 209/281 of
+  the same fixtures under their own parsers.
+- **Self-consistency:** 0 stream ≠ non-stream, 0 non-monotone deltas, and 0 soundness violations over 63,162
+  prefixes.
+- **Held out:** 704 real outputs of Qwen3-0.6B and Qwen3.5-0.8B, never seen during design. There are 0
+  self-consistency failures (stream ≠ non-stream, non-monotone, unsound prefix, invalid arguments). Of 91
+  disagreements with vLLM and SGLang, all triaged by hand, 60 are engine errors and 14 are judgment calls. In 3,
+  earlystream is weaker: the model stopped inside a value with no close tags, SGLang recovers the value, and
+  earlystream rejects the call.
+- **Cost:** for one 64 KB call, total parser time is 0.036–0.038 s for Hermes and DeepSeek V3/V3.1, against 1.70–7.98 s
+  for vLLM's parsers and 17–258 s for SGLang's. vLLM and SGLang re-parse the accumulated text on every delta, so their
+  per-token cost grows with output length; earlystream's stays at about 1.4 µs. For GLM and DSML, earlystream takes
+  0.08 s, and vLLM's newer linear parsers 0.165 and 0.218 s through its serving path.
+
+## 6 How far production parsers are from the bound
+
+**Setup** (`bench/engines_earliest.py`, `analysis/engines_earliest.py`).
+- **Inputs:** 255 fixtures, each tokenized once with the format's pinned tokenizer and replayed one token per delta,
+  identically for every engine. Llama is skipped: no tokenizer is pinned.
+- **Engines:** vLLM 0.34.0 through its serving path (`ParserManager` → `parse_delta`); SGLang 1.0.0 through
+  `FunctionCallParser.parse_stream_chunk`.
+- **Reference:** our eager parser, certified earliest at every character prefix, so at each token boundary it shows
+  exactly E.
+- **Metrics:** for each expected call the engine gets right, we record three release tokens: the first token at
+  which the full name is visible, at which each decoded character of the string values is visible, and at which the
+  arguments parse to the expected object. delay = engine − reference.
+
+| engine | format | calls correct | name delay med / max | value delay mean / p90 / max (tokens) | chars late / early |
+|---|---|---|---|---|---|
+| vLLM | Hermes | 43/44 | 0 / 0 | 0.0 / 0 / 1 | 1 / 0 |
+| vLLM | Qwen3 XML | 54/57 | 0 / 2 | 0.0 / 0 / 11 | 33 / 0 |
+| vLLM | DeepSeek V3 | 16/16 | 0 / 0 | 0.0 / 0 / 1 | 6 / 0 |
+| vLLM | DeepSeek V3.1 | 10/11 | 0 / 0 | 0 / 0 / 0 | 0 / 0 |
+| vLLM | GLM | 51/54 | 0 / 1 | 0.1 / 0 / 7 | 58 / 0 |
+| vLLM | DSML | 51/52 | 0 / 0 | 1.8 / 0 / 46 | 268 / 0 |
+| SGLang | Hermes | 37/44 | 0 / 0 | 1.1 / 1 / 7 | 4,592 (all) / 0 |
+| SGLang | Qwen3 XML | 55/57 | 0 / 0 | **671 / 1,435 / 1,609** | 4,624 / 62 |
+| SGLang | DeepSeek V3 | 16/16 | **20 / 85** | 20.2 / 60 / 77 | 302 (all) / 0 |
+| SGLang | DeepSeek V3.1 | 11/11 | 0 / 0 | 0.0 / 0 / 1 | 1 / 0 |
+| SGLang | GLM | 50/54 | 0 / 1 | −0.2 / 0 / 1 | 69 / 58 |
+| SGLang | DSML | 47/52 | **39 / 138** | 31.3 / 51 / 107 | 699 (all) / 0 |
+
+What the delays are, from the worst case of each row:
+- **vLLM** is at the bound except for typed values in tag formats (DSML `string="false"`, GLM JSON objects, XML
+  `anyOf`). These appear only after the *next* parameter, up to 46 tokens late.
+- **SGLang** holds whole calls in DeepSeek V3 and DSML. It holds whole values in Qwen3 XML: a 1,609-token `content`
+  argument appears in one piece. In Hermes it is one token behind on every character.
+- **Neither engine ever showed a partial or wrong name, or value text it later contradicted**, on these fixtures.
+- **SGLang's "early" characters are premature under the CanIToolCall contract, not contradictions on these
+  fixtures.** It streams typed GLM and XML values before they are complete. It also ends an XML value at
+  `</parameter>` without the contract's lookahead: `</parameter>` ends a value only if `<parameter=` or `</function>`
+  follows. Both are right when the model's output is well formed.
+
+## 7 Does it matter end to end?
+
+The lateness above is a latency cost to clients. Parser *cost* is a throughput cost to the server, because both
+engines parse synchronously in the API server's event loop. We put earlystream into vLLM 0.34.0 as a tool-parser
+plugin. We then served Qwen3-0.6B with three parsers chosen per request:
+- `passthrough`: a no-op parser, the floor of vLLM's parse path;
+- vLLM's Hermes parser;
+- earlystream.
+
+Each stream copies a synthetic text into one `write_file` call.
+
+- **T4** (Kaggle, 4 vCPUs, 4–10 streams): throughput is the same for all three parsers (within 0.4%). Parser time per
+  token is 187–254 µs for Hermes and 94–108 µs for earlystream, but the GPU is the bottleneck.
+- **H100** (Modal, 16–256 streams, 3 repeats, identical output tokens and content hashes across parsers, repeat
+  spread ≤ 2.6%). At 256 streams, Hermes keeps 0.620× and earlystream 0.735× of passthrough throughput: 18.5% more
+  tokens per second for earlystream. At 64–128 streams throughput is equal, but mean inter-token latency is 6.2 /
+  6.8 / 8.5 ms and 11.0 / 12.6 / 16.5 ms (passthrough / earlystream / Hermes). The run cost $1.29.
+
+earlystream still loses 26% against passthrough at 256 streams. The standalone parser is 2–3× faster than the plugin,
+so much of that is probably the plugin's per-delta message building. That is a hypothesis we have not measured in
+the server.
+
+## 8 Limitations
+
+- **Certification is per prefix, not a proof for all inputs.** It covers the fixtures and 2,100 (*pending: 6,300*)
+  random texts. A new kind of input could expose lateness the bank cannot see; every candidate so far was either
+  fixed or explained.
+- **The bounded-delay class (§3.2) is an observation with measurements, not a theorem.** The unbounded lower bounds
+  (§3.3) are proofs, by witness pairs.
+- **The semantics is CanIToolCall's contract,** with our choices where it is silent: `None` for a string-or-null
+  value reads as null, and an empty boolean value is "". A different contract gives a different E. The method
+  carries over; the numbers do not.
+- **Engine measurement:** one fixture set of mostly short outputs, one tokenizer per format, no reasoning parser, tool
+  calls only. Delays are in tokens of these tokenizers.
+- **End-to-end:** one model (0.6B, so decode is fast and the API server is stressed early), one workload, one run per
+  GPU, compared against vLLM's older Hermes parser only. vLLM's newer ParserEngine parsers were faster than the
+  earlystream plugin in our standalone head-to-head and were not measured in the server.
+
+## 9 Related work
+
+- **Streaming tool-call parsers.**
+  - llm-dialects: hand-written, character-at-a-time parsers for 14 dialects. It claims minimal holdback, chunk
+    invariance and arguments that concatenate to valid JSON, and tests every split point over 222 cases. It has no
+    DSML support and no definition of when output is decided [llm-dialects].
+  - Hugging Face transformers' response templates: a declarative per-model spec with a streaming `ResponseParser`
+    that holds back partial end markers and casts arguments by schema [HF].
+  - llama.cpp's autoparser: derives a PEG parser from the chat template by rendering probe pairs and diffing them;
+    its documentation states no streaming guarantees [llama.cpp].
+  - The streaming parsers of vLLM and SGLang, measured here.
+
+  None of them states or checks earliestness.
+- **Correctness and security of engine parsers.** CallDiff shows that SGLang's streaming tool parsers diverge across
+  token boundaries and can drop calls before an authorization gate. Its fix buffers tool calls until end of stream
+  [CallDiff]. In our terms, that fix trades the earliest bound for whole-turn authorization. A parser whose state depends only on
+  the characters read is chunk-invariant by construction, so it cannot have the token-boundary divergences CallDiff
+  measures; by Proposition 1 its stream also never contradicts its own batch result.
+- **Earliest query answering.** For XPath/JSONPath-style queries over streamed trees, an answer node is output as
+  soon as it is guaranteed regardless of how the document ends; MSO-definable unary queries can be answered with
+  constant update time [EQA-streamed]. We apply the same criterion to a streaming *transformation* whose output is a
+  growing message, with a semantics that includes recovery from malformed input. *[The earlier Gauwin–Niehren–Tison
+  line on bounded delay is the natural source for §3; its HAL page could not be fetched, so it is not cited until
+  read.]*
+
+## 10 Conclusion
+
+"As early as possible, and no earlier" can be defined, checked and met for tool-call streaming. Once it is defined,
+the remaining delays separate cleanly. Some are inherent: Llama's whole-output JSON and recovery rules that
+reinterpret text force them. Others belong to implementations, and a checker finds those. Production engines leave
+some of each on the table: SGLang holds whole XML values and whole DeepSeek calls, and vLLM holds typed tag-format
+values for one parameter. The cost of parsing becomes visible in throughput only when the GPU is fast and streams are
+many.
+
+## References (all read unless marked)
+
+- [CallDiff] K. Xu. *CallDiff: How Shotgun Tool-Call Parsing Bypasses Whole-Turn Authorization.* arXiv:2612.17987,
+  v2, 18 Dec 2026.
+- [EQA-streamed] M. Gienieczko, M. Muñoz, F. Murlak, C. Paperman. *Earliest query answering over streamed trees.*
+  arXiv:2606.07408, 5 Jun 2026. (Abstract read; full text not yet.)
+- [llm-dialects] cB-Sigma/llm-dialects, README (Apache-2.0), read 21 Dec 2026. (README only; code not read.)
+- [HF] Hugging Face transformers, *Response Parsing* documentation (v5.27.0 links), read 21 Dec 2026.
+- [llama.cpp] ggml-org/llama.cpp, `docs/autoparser.md`, read 21 Dec 2026.
+- [CanIToolCall] fixtures, family notes and recovery contract, snapshot 6e43d2b, 17 Dec 2026.
+
+## Before submission
+
+- Fill in the pending rows (§4.2, §4.3, §8) from the running jobs.
+- Read the full text of [EQA-streamed], and find a readable copy of the Gauwin–Niehren–Tison work on bounded delay.
+- Decide whether §3.2 can be proved for a named class of specs (markers only, no recovery, known types), or stays an
+  observation.
+- Measure the plugin overhead in the server (§7), and compare against vLLM's ParserEngine parsers there.
+- Venue, license, and whether to make the repository public: the authors' decision.
