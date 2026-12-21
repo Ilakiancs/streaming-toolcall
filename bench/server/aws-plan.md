@@ -1,14 +1,15 @@
-# Fast-GPU server A/B: costed plan (not started, awaiting approval)
+# Fast-GPU server A/B: costed plan (approved 2026-12-21; waiting on quota and network)
 
 **Question.** On the Kaggle T4, parser CPU was 0.4–2.2% of API-server CPU, and swapping parsers did not change
 throughput (`results/server-ab/README.md`). The open question is the fast-GPU, high-concurrency regime, where
 vLLM's single API-server process may become CPU-bound and parser cost could show up in tokens/s and inter-token
 latency (ITL).
 
-**Run.** The same harness (`bench/server/run.py`, one server, per-request parser arms passthrough / hermes /
-earlystream), the same pinned model (Qwen/Qwen3-0.6B @c1899de, fp16), the same synthetic workload. Concurrency
-goes higher than on Kaggle: 16, 64, 128 and 256 streams at 2,000 tokens each, 2 repeats per arm. Public model and
-synthetic data only.
+**Run.** The same harness (`bench/server/run.py` → `run_aws()`, built into `serverab_aws.py` by `build.py`): one
+server, per-request parser arms passthrough / hermes / earlystream, the same pinned model (Qwen/Qwen3-0.6B @c1899de,
+fp16) and the same synthetic workload. Concurrency goes higher than on Kaggle: 16, 64 and 128 streams × 2,000
+tokens, and 256 streams × 1,000 tokens (to fit the about 350k-token KV cache), with `--max-num-seqs 256` and
+3 repeats per arm. Public model and synthetic data only.
 
 ## Price (AWS Price List API `GetProducts`, us-east-1, On-Demand Linux, effective 2026-12-01, read 2026-12-21)
 
@@ -37,6 +38,19 @@ The account's Service Quotas (read 2026-12-21, us-east-1) show *Running On-Deman
 *Running On-Demand P instances* = 0 vCPU. A quota increase request to 4 vCPU (G and VT) is needed first. It is
 free, but it is a request to AWS and needs your approval; approval time is AWS's decision.
 
+## Status (2026-12-21)
+
+* Spend approved by the user. Quota request `{QUOTA_REQUEST_ID}` (G and VT, 4 vCPU) is in
+  an AWS support case, status CASE_OPENED.
+* AMI: Deep Learning Base OSS Nvidia Driver GPU AMI (Ubuntu 24.04) 20261218, `ami-0f3444b701cb8ef7c` (via SSM
+  parameter), 75 GB root. g6e.xlarge is offered in us-east-1a–d.
+* **The region has no VPC, subnet or internet gateway.** The instance needs outbound internet (PyPI, Hugging Face).
+  Proposed: one temporary tagged VPC (10.42.0.0/16), one public subnet, an internet gateway with a default route, and
+  a security group with no inbound rules. All free. Deleted after the run. Not created yet; needs the user's OK.
+* Change from the plan above: results go up through presigned S3 PUT URLs (`bench/server/aws_userdata.sh`) instead
+  of an instance profile, so the instance holds no AWS identity at all. The 113 KB script is fetched from the
+  bucket through a presigned GET URL and SHA-256 checked before it runs.
+
 ## Shutdown plan
 
 1. Launch with `InstanceInitiatedShutdownBehavior=terminate` and `DeleteOnTermination=true` on the root volume.
@@ -44,4 +58,4 @@ free, but it is a request to AWS and needs your approval; approval time is AWS's
 3. The runner uploads the results zip to a new private S3 bucket and then runs `shutdown -h now`.
 4. I confirm the `terminated` state with `DescribeInstances` and confirm no volumes are left. After you have the
    results, I delete the bucket (with your OK).
-5. Only an IAM instance profile scoped to that one bucket. No SSH key and no inbound security-group rules.
+5. No IAM role (presigned URLs only), no SSH key and no inbound security-group rules.

@@ -22,6 +22,7 @@ CELLS = ((2000, 10), (6000, 4), (6000, 10))   # (tokens per tool call, concurren
 REPS = 2
 ARMS = ('passthrough', 'hermes', 'earlystream')
 TIME_BUDGET_S = 3.0 * 3600         # stop starting new cells after this (Kaggle session limit is 12 h)
+EXPECT_GPU, OUT_DIR, MAX_SEQS = 'T4', '/kaggle/working', 32   # run_aws() overrides these
 
 
 def require(ok, msg):
@@ -37,7 +38,7 @@ def setup(root, scratch):
     devices = capture('nvidia-smi', '--query-gpu=index,name,memory.total,driver_version,compute_cap', '--format=csv,noheader,nounits')
     print('GPUs:', devices, flush=True)
     (root / 'gpu.txt').write_text(devices)
-    require('T4' in devices.splitlines()[0], 'Select GPU T4 x2 in notebook settings.')
+    require(EXPECT_GPU in devices.splitlines()[0], f'Expected a {EXPECT_GPU} GPU (on Kaggle: GPU T4 x2).')
     (root / 'host.txt').write_text(f"cpus={os.cpu_count()}\n{capture('lscpu')}\n{capture('free', '-g')}\n{platform.platform()}\n")
     tools = scratch / 'tools'
     if not (tools / 'bin' / 'uv').exists():
@@ -85,7 +86,7 @@ def stop_process(proc):
 
 def server_cmd(py, eager):
     cmd = [py, '-m', 'vllm.entrypoints.openai.api_server', '--model', MODEL, '--revision', SHA, '--tokenizer-revision', SHA,
-           '--host', '127.0.0.1', '--port', '8000', '--dtype', 'half', '--max-model-len', '16384', '--max-num-seqs', '32',
+           '--host', '127.0.0.1', '--port', '8000', '--dtype', 'half', '--max-model-len', '16384', '--max-num-seqs', str(MAX_SEQS),
            '--gpu-memory-utilization', '0.90', '--seed', '0', '--enable-auto-tool-choice', '--tool-call-parser', 'ab_switch',
            '--tool-parser-plugin', str(SRC / 'bench' / 'server' / 'timed_plugin.py')]
     return cmd + (['--enforce-eager'] if eager else [])
@@ -208,12 +209,12 @@ def report(cells):
     for r in cells:
         by.setdefault((r['tokens'], r['streams'], r['arm']), []).append(cell_metrics(r))
     med = lambda ms, k: statistics.median(m[k] for m in ms if m[k] is not None) if any(m[k] is not None for m in ms) else float('nan')
-    lines = ['tokens  S  arm           reps  tok/s  vs pass  ITL mean  ITL p99  parser s  parser/wall  API cpu s  tokens  lines_ok  content shas']
+    lines = ['tokens   S  arm           reps  tok/s  vs pass  ITL mean  ITL p99  parser s  parser/wall  API cpu s  tokens  lines_ok  content shas']
     for (T, S, arm) in sorted(by, key=lambda k: (k[0], k[1], ARMS.index(k[2]))):
         ms = by[(T, S, arm)]
         b = by.get((T, S, 'passthrough'))
         rel = med(ms, 'tok_s') / med(b, 'tok_s') if b else float('nan')
-        lines.append(f"{T:6d} {S:2d}  {arm:12s}  {len(ms):4d}  {med(ms, 'tok_s'):5.0f}  {rel:7.3f}  {med(ms, 'itl_mean_ms'):6.1f}ms"
+        lines.append(f"{T:6d} {S:3d}  {arm:12s}  {len(ms):4d}  {med(ms, 'tok_s'):5.0f}  {rel:7.3f}  {med(ms, 'itl_mean_ms'):6.1f}ms"
                      f"  {med(ms, 'itl_p99_ms'):5.1f}ms  {med(ms, 'parser_s'):8.2f}  {med(ms, 'parser_share'):11.3f}"
                      f"  {med(ms, 'api_cpu_s'):9.1f}  {med(ms, 'tokens'):6.0f}  {sorted({x for m in ms for x in m['lines_ok']})}"
                      f"  {sorted({x for m in ms for x in m['content_shas']})}")
@@ -221,7 +222,7 @@ def report(cells):
 
 
 def archive(root, name):
-    target = Path('/kaggle/working') / f'{name}.zip'
+    target = Path(OUT_DIR) / f'{name}.zip'
     if target.exists():
         target.unlink()
     with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as z:
@@ -229,13 +230,37 @@ def archive(root, name):
             if p.is_file() and 'src' not in p.relative_to(root).parts[:1]:
                 z.write(p, p.relative_to(root))
     print('Saved', target, round(target.stat().st_size / 1e6, 2), 'MB', flush=True)
+    url = os.environ.get('SERVERAB_PUT_URL_PARTIAL' if name.endswith('-partial') else 'SERVERAB_PUT_URL')
+    if url:                              # AWS: presigned S3 PUT, so the instance holds no credentials
+        from urllib.request import Request
+        try:
+            with urlopen(Request(url, data=target.read_bytes(), method='PUT'), timeout=120) as r:
+                print('uploaded', target.name, r.status, flush=True)
+        except OSError as e:
+            print('upload failed', target.name, e, flush=True)
 
 
 def run_kaggle(seed=20261220):
-    global SRC
     require(Path('/kaggle/working').is_dir() and platform.system() == 'Linux', 'Run on Kaggle with GPU T4 x2.')
+    run_ab(Path('/kaggle'), seed)
+
+
+def run_aws(seed=20261221):
+    """One g6e.xlarge (L40S 48 GB, 4 vCPU), launched per bench/server/aws-plan.md. Higher concurrency than Kaggle;
+    the 256-stream cell uses 1,000 tokens so that it fits the KV cache (~350k tokens for Qwen3-0.6B fp16)."""
+    global CELLS, REPS, EXPECT_GPU, OUT_DIR, MAX_SEQS, TIME_BUDGET_S
+    CELLS = ((2000, 16), (2000, 64), (2000, 128), (1000, 256))
+    REPS, EXPECT_GPU, OUT_DIR, MAX_SEQS = 3, 'L40S', '/opt/serverab/out', 256
+    TIME_BUDGET_S = 2.25 * 3600        # the instance's own shutdown backstop is at 3 h
+    require(platform.system() == 'Linux', 'Run on the AWS instance.')
+    Path(OUT_DIR).mkdir(parents=True, exist_ok=True)
+    run_ab(Path('/opt/serverab'), seed)
+
+
+def run_ab(base, seed):
+    global SRC
     name = 'serverab-' + uuid.uuid4().hex[:8]
-    root = Path('/kaggle/tmp-' + name); root.mkdir()
+    root = base / ('tmp-' + name); root.mkdir()
     SRC = root / 'src'; unpack_sources(SRC)
     t_start = time.time()
     status = dict(name=name, status='incomplete', start=t_start, vllm=VLLM_PIN, model=MODEL, revision=SHA, cells=CELLS,
