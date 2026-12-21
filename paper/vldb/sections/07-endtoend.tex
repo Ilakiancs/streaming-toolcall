@@ -1,0 +1,68 @@
+\section{Does it matter end to end?}\label{sec:e2e}
+
+The lateness above is a latency cost to clients. Parser \emph{cost} is a throughput cost to the server, because both
+engines parse synchronously in the API server's event loop. We put earlystream into vLLM 0.34.0 as a tool-parser
+plugin. We then served Qwen3-0.6B with three parsers chosen per request:
+
+\begin{itemize}
+\item
+  \texttt{passthrough}: a no-op parser, the floor of vLLM's parse path;
+\item
+  vLLM's Hermes parser;
+\item
+  earlystream.
+\end{itemize}
+
+Each stream copies a synthetic text into one \texttt{write\_\allowbreak{}file} call.
+
+\begin{itemize}
+\item
+  \textbf{T4} (Kaggle, 4 vCPUs, 4--10 streams): throughput is the same for all three parsers (within 0.4\%). Parser time per
+  token is 187--254 µs for Hermes and 94--108 µs for earlystream, but the GPU is the bottleneck.
+\item
+  \textbf{H100} (Modal, 16--256 streams, 3 repeats, identical output tokens and content hashes across parsers, repeat
+  spread \ensuremath{\le} 2.6\%). At 256 streams, Hermes keeps 0.620× and earlystream 0.735× of passthrough throughput: 18.5\% more
+  tokens per second for earlystream. At 64--128 streams throughput is equal, but mean inter-token latency is 6.2 /
+  6.8 / 8.5 ms and 11.0 / 12.6 / 16.5 ms (passthrough / earlystream / Hermes). The run cost \$1.29.
+\item
+  \textbf{H100, run 2} (128 and 256 streams, 3 repeats, a fourth arm with the plugin exactly as in run 1; outputs
+  identical across arms; \texttt{results/\allowbreak{}server-{}ab-{}modal-{}v2/\allowbreak{}}). At 256 streams, Hermes keeps 0.573× and earlystream
+  0.713× of passthrough throughput: +24.4\%. Every earlystream repeat is above every Hermes repeat. The gain's size
+  varies between runs, but its direction does not. The run cost \$1.20.
+\end{itemize}
+
+earlystream still loses 26--29\% against passthrough at 256 streams. A CPU profile of the plugin, through the same
+vLLM call path on the 64 KB Hermes input (\texttt{bench/\allowbreak{}plugin\_\allowbreak{}chunks\_\allowbreak{}check.\allowbreak{}py}), shows where its per-token cost goes:
+
+\begin{table}[t]
+\centering\small
+\caption{Per-token cost of the earlystream plugin on vLLM's call path (CPU profile, 64 KB Hermes input).}
+\begin{tabularx}{\columnwidth}{>{\raggedright\arraybackslash}p{0.45\linewidth}>{\raggedright\arraybackslash}X}
+\toprule
+per token, Apple M4, one process & µs \\
+\midrule
+passthrough (one \texttt{DeltaMessage} per token) & 0.69 \\
+earlystream parser alone & 1.23 \\
+plugin as run on the H100 & 4.93 \\
+plugin now, \texttt{DeltaFunctionCall} passed as a model instead of a dumped and revalidated dict & 4.16 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{itemize}
+\item
+  \textbf{Mostly message building.} About 1.2 µs of the plugin's 4.2 µs above passthrough is parsing. The rest is
+  building vLLM's pydantic delta objects: a \texttt{DeltaMessage}, a \texttt{DeltaToolCall} and a \texttt{DeltaFunctionCall} per
+  argument token, where passthrough builds one.
+\item
+  \textbf{The fix is small.} Removing a dict round trip saves 0.8 µs, and the streamed chunks stay byte-identical
+  (674,366 chunks over 279 inputs and two chunkings). Skipping validation with \texttt{model\_\allowbreak{}construct} made it slower
+  (5.85 µs): in pydantic 2 it runs in Python.
+\item
+  \textbf{The remaining cost belongs to vLLM's delta protocol,} and vLLM's own parsers pay it too.
+\end{itemize}
+
+\textbf{The fix does not show up in the server.} In run 2 the old and the new plugin ran side by side. The new one
+spends 4\% less time parsing (6.28 against 6.54 s), but its throughput is 2.1\% lower, inside a 16--21\%
+repeat-to-repeat spread for both arms. So what keeps earlystream at 0.71--0.73 of passthrough is not this round
+trip. The cause is still open: more Python work per token in the event loop, but no single piece we have measured.

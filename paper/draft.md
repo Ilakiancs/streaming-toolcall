@@ -1,6 +1,7 @@
 # As early as possible, and no earlier: earliest emission for streaming tool-call parsing
 
-*Draft v0.2, 21 December 2026. Private. Not submitted. Venue and license not chosen.*
+*Draft v0.3, 22 December 2026. Superseded: the paper's source is now paper/vldb/ (LaTeX, PVLDB template). Kept as a
+record of the Markdown drafts; not updated.*
 
 ## Abstract
 

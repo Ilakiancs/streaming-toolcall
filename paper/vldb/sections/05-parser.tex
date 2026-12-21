@@ -1,0 +1,122 @@
+\section{A parser at the bound}\label{sec:parser}
+
+\subsection{Design}
+
+earlystream reads one character at a time and is driven by a small per-format spec (markers, body layout). Its state
+after p depends only on p, so chunk boundaries cannot change anything. Text is held only while it could still be a
+marker, or while recovery or type coercion is undecided. The batch parse is the same machine run to the end. Work
+per character is O(1) amortised, plus marker-length terms.
+
+\subsection{What the checker found in it}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+  \textbf{Unbounded:} a Llama output whose leading object closes without being a call (\texttt{\{"p":\allowbreak{}~\allowbreak{}1\}~\allowbreak{}tail}) was held to the
+  end of the stream. Its content delay grew with the text; it is 0 now (Table 1). Fixed: content is decided once
+  a part does not start with \texttt{\{}, is no longer a JSON prefix, is closed without being a call, or is followed by
+  anything but whitespace or \texttt{;}.
+\item
+  Whitespace before a held \texttt{\allowbreak{}\textless{}|python\_\allowbreak{}tag|\textgreater{}\allowbreak{}} prefix was held, though that marker keeps it: one character late.
+\item
+  GLM/DSML recovery was decided at the next value close instead of at the first value-open in the held text.
+\item
+  Typed values that no continuation can coerce any more fall back to the raw string, but they were held until the
+  value closed.
+\item
+  A string value suspended at a recovery marker before its first character did not show its opening quote,
+  although both outcomes are strings.
+\item
+  \textbf{Crash:} a continuation that put a raw control character or invalid escape in a JSON key made the Hermes and
+  DeepSeek lexer raise instead of treating the call as malformed. A fuzzer of random marker fragments and control
+  characters (\texttt{eval/\allowbreak{}crash\_\allowbreak{}fuzz.\allowbreak{}py}) reproduces it on the old code; the fixed code has 0 failures in 3,000 cases per
+  format.
+\end{enumerate}
+
+Fixes 1 and 4 need to know when text can no longer become valid JSON, or a value of a declared type. For this we use
+an incremental JSON-prefix automaton and a viability test for typed values. An unsound rejection here would make the
+parser early, so both are property-tested (\texttt{eval/\allowbreak{}jsonprefix\_\allowbreak{}check.\allowbreak{}py}, 50,000 cases):
+
+\begin{itemize}
+\item
+  the automaton accepts every prefix of valid JSON, and agrees with \texttt{json.\allowbreak{}loads} on whole texts;
+\item
+  a value the viability test rejects coerces to its raw text under every continuation tried.
+\end{itemize}
+
+The test caught one unsound rejection during development: a lone \texttt{+} for a \texttt{number} parameter, since \texttt{+0} coerces.
+
+\subsection{Conformance and cost}
+
+\begin{itemize}
+\item
+  \textbf{Conformance:} 281/281 CanIToolCall fixtures in both policies. vLLM 0.34.0 and SGLang 1.0.0 each pass 209/281 of
+  the same fixtures under their own parsers.
+\item
+  \textbf{Self-consistency:} 0 stream \ensuremath{\neq} non-stream, 0 non-monotone deltas, and 0 soundness violations over 63,162
+  prefixes.
+\item
+  \textbf{Held out:} 704 real outputs of Qwen3-0.6B and Qwen3.5-0.8B, never seen during design. There are 0
+  self-consistency failures (stream \ensuremath{\neq} non-stream, non-monotone, unsound prefix, invalid arguments). Of 91
+  disagreements with vLLM and SGLang, all triaged by hand, 60 are engine errors and 14 are judgment calls. In 3,
+  earlystream is weaker: the model stopped inside a value with no close tags, SGLang recovers the value, and
+  earlystream rejects the call.
+\item
+  \textbf{Held out, GLM:} 352 outputs of GLM-4.6V-Flash (10.3B, MIT, revision \texttt{411bb4d}), generated after the parser was
+  frozen. The prompts and tools are the same, and so are temperature 0.8, top-p 0.95 and 448 new tokens; the model's
+  own generation config adds top-k 2 (\texttt{heldout/\allowbreak{}generate\_\allowbreak{}glm\_\allowbreak{}modal.\allowbreak{}py}; one L40S on Modal, 399 s). 298 outputs contain
+  call markup, in GLM-4.5 layout. There are 0 self-consistency failures in either policy. 32 outputs disagree with an
+  engine; we read all of them:
+
+  \begin{itemize}
+    \item
+    28 are calls the model never finished: 19 at the token limit, 9 ended by an end token. earlystream reports no
+    call (strict) or a call marked incomplete (eager). The engines' handling is in §6.
+  \item
+    2 are values the model left open before \texttt{\allowbreak{}\textless{}/\allowbreak{}tool\_\allowbreak{}call\textgreater{}\allowbreak{}}. earlystream closes the value at \texttt{\allowbreak{}\textless{}/\allowbreak{}tool\_\allowbreak{}call\textgreater{}\allowbreak{}}, as
+    rule 1 of CanIToolCall's proposed recovery contract says. Both engines return the call without that argument,
+    which is the real-output counterpart of fixture \texttt{glm/\allowbreak{}glm47-{}missing-{}last-{}close-{}arg-{}value}.
+  \item
+    1 puts call markup inside a value (the prompt asks for a note about markup). Neither reading recovers what the
+    model meant; we count it as a judgment call.
+  \item
+    1 uses undeclared dotted keys (\texttt{filters.\allowbreak{}max\_\allowbreak{}price}). SGLang's non-streaming parser reads their values as JSON,
+    the others as strings: a judgment call.
+  \item
+    The harness splits reasoning at the first \texttt{\allowbreak{}\textless{}/\allowbreak{}think\textgreater{}\allowbreak{}}, as vLLM's reasoning parsers do. Three GLM outputs write a
+    second \texttt{\allowbreak{}\textless{}/\allowbreak{}think\textgreater{}\allowbreak{}} inside a value; splitting at the last one, our first choice, hid those three calls from the
+    engines.
+  \end{itemize}
+\item
+  \textbf{Held out, DSML:} 352 outputs of DeepSeek V4.1 Flash, generated after the parser was frozen. The model is too
+  large to host cheaply, so the outputs come from Fireworks' serverless endpoint (\texttt{deepseek-{}v4p1-{}flash}, 22 Dec
+  2026, US\$0.15). To keep the input exactly as DeepSeek specifies, the prompt is rendered with DeepSeek's own encoder
+  (\texttt{encoding/\allowbreak{}encoding.\allowbreak{}py}, revision \texttt{dba1be0}), sent as token ids, and the completion's token ids are kept and decoded
+  with the pinned tokenizer; the text the API returns equals the decoded ids in all 352
+  (\texttt{heldout/\allowbreak{}generate\_\allowbreak{}api\_\allowbreak{}dsml.\allowbreak{}py}). Prompts, tools and sampling are as above. 320 outputs contain DSML markup and 62
+  stop at the token limit. There are 0 self-consistency failures in either policy.
+
+  \begin{itemize}
+    \item
+    \textbf{Against DeepSeek's decoder.} DeepSeek's encoder ships a reference decoder (\texttt{parse\_\allowbreak{}message\_\allowbreak{}from\_\allowbreak{}completion\_\allowbreak{}text}).
+    On all 290 outputs that ended with an end token, earlystream's calls equal its calls, names and arguments. vLLM's
+    equal them on 289 and SGLang's on 218. The decoder rejects cut text, so the 62 cut outputs are compared with the
+    engines only.
+  \item
+    \textbf{vLLM, 46 outputs.} 45 are calls the model never finished (§6). In 1 the model writes \texttt{label} with
+    \texttt{string=\allowbreak{}"true"} and the text \texttt{null}, for a string-or-null parameter. DeepSeek's decoder and earlystream return the
+    string \texttt{"null"}. vLLM's DSML converter does too, but its parser engine then re-types every string argument by the
+    tool's schema and returns \texttt{null}, overriding the type the model declared.
+  \item
+    \textbf{SGLang, 73 outputs.} 72 have whitespace trimmed from string values: its DeepSeek V3.2 detector sets
+    \texttt{strip\_\allowbreak{}string\_\allowbreak{}param\_\allowbreak{}value~\allowbreak{}=\allowbreak{}~\allowbreak{}True}, and the V4.1 detector inherits it. In 64, \texttt{write\_\allowbreak{}file} loses the file's final
+    newline. In 8, \texttt{edit\_\allowbreak{}file} loses the leading indentation of both \texttt{old\_\allowbreak{}string} and \texttt{new\_\allowbreak{}string}, so an exact-match
+    edit looks for text that is not in the file. In the last one the token limit cut only the final \texttt{\textgreater{}\allowbreak{}} of
+    \texttt{\allowbreak{}\textless{}/\allowbreak{}\textbar{}DSML\textbar{}~\allowbreak{}calls\textgreater{}\allowbreak{}}, after the call had closed: earlystream and vLLM return the finished call, SGLang returns none.
+  \end{itemize}
+\item
+  \textbf{Cost:} for one 64 KB call, total parser time is 0.036--0.038 s for Hermes and DeepSeek V3/V3.1, against 1.70--7.98 s
+  for vLLM's parsers and 17--258 s for SGLang's. vLLM and SGLang re-parse the accumulated text on every delta, so their
+  per-token cost grows with output length; earlystream's stays at about 1.4 µs. For GLM and DSML, earlystream takes
+  0.08 s, and vLLM's newer linear parsers 0.165 and 0.218 s through its serving path.
+\end{itemize}

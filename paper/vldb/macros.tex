@@ -1,0 +1,38 @@
+% Notation and helpers for the paper.
+
+% --- semantics ---------------------------------------------------------------------------------------------------
+\newcommand{\M}{M}                         % reference batch semantics
+\newcommand{\Earl}{E}                      % earliest output
+\newcommand{\pre}{\sqsubseteq}             % prefix order on messages
+\newcommand{\spre}{\sqsubset}
+\newcommand{\post}{\sqsupseteq}
+\DeclareMathOperator{\glb}{glb}
+\newcommand{\Cont}{C}                      % continuations of a prefix
+\newcommand{\Bank}{B}                      % finite bank of continuations used by the checker
+\newcommand{\cat}{\cdot}                   % concatenation
+\newcommand{\lcp}{\wedge}                  % longest common prefix
+\newcommand{\pfx}[2]{#1[{:}#2]}            % x[:i], the prefix of length i
+\newcommand{\enc}{\mathrm{enc}}
+\newcommand{\finish}{\mathrm{finish}}
+
+% --- names ---------------------------------------------------------------------------------------------------------
+\newcommand{\es}{\textsf{earlystream}}
+\newcommand{\pol}[1]{\textit{#1}}          % policy names: \pol{strict}, \pol{eager}
+
+% --- inline code that may wrap inside a column -----------------------------------------------------------------------
+% \code{...} for balanced text, \code|...| when the text has an unbalanced brace. Not inside other commands' arguments.
+\DeclareUrlCommand\code{\urlstyle{tt}}
+\makeatletter
+\g@addto@macro{\UrlBreaks}{\do\<\do\>\do\,\do\:\do\_\do\.\do\/\do\=\do\"\do\{\do\}}
+\makeatother
+
+% --- colours (validated categorical palette, light surface) --------------------------------------------------------
+\definecolor{vizblue}{HTML}{257DE0}
+\definecolor{vizorange}{HTML}{F47230}
+\definecolor{vizaqua}{HTML}{00B894}
+\definecolor{vizred}{HTML}{EC4647}
+\definecolor{vizgray}{HTML}{666666}
+\definecolor{vizgrid}{HTML}{E5E5E5}
+
+% --- run-in paragraph heading (acmart's \paragraph adds a large gap) ----------------------------------------------
+\newcommand{\para}[1]{\par\smallskip\noindent\textbf{#1}\enspace}

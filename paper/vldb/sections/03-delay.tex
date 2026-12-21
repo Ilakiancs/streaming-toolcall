@@ -1,0 +1,341 @@
+\section{Where delay comes from}\label{sec:delay}
+
+\subsection{Delay}
+
+Take a text x. A character read at prefix length j is \emph{released} at the first i \ensuremath{\ge} j at which the earliest output
+E(x{[}:i{]}) contains its contribution to the message, and its delay is i \ensuremath{-} j. This is the delay of earliest query
+answering. Gauwin, Niehren and Tison count, for an answer, the events from the one at which it is complete onward at
+which it is not yet selected in every continuation \cite[§4.2]{gnt2011}. Read event j counts and release event i does
+not, so their count is our i \ensuremath{-} j. A format and policy has \emph{bounded delay} if one k bounds the delay of every character of
+every input. Delay is a property of the semantics, since an earliest parser releases each character exactly when E
+does.
+
+We first measured something else: lag behind the truncated parse, i \ensuremath{-} max\{ j \ensuremath{\le} i : M(x{[}:j{]}) \ensuremath{\sqsubseteq} S(x{[}:i{]}) \}. It hides
+the cases that matter. Stopping inside a typed value drops that value, so a stream that holds the value is never
+behind the stop-here answer, and the lag stays at 10 while the value waits for its close. This is the trap of §2.3
+again, in the metric instead of the parser. Delay does not depend on what a cut-off stream means.
+
+\subsection{A sufficient condition}\label{sec:sufficient}
+
+\textbf{Proposition 2} (eager policy). Suppose that after reading p, the reference semantics is inside a \emph{region} that
+began at position s: the content, or the value of an argument of a call whose name is in E(p). Suppose the region's
+place in the message is the same for every completion of p, and:
+
+\begin{itemize}
+\item
+  \textbf{(H1) bounded lookahead:} for every position k \ensuremath{\le} \textbar p\textbar{} \ensuremath{-} L in the region, whether the region ends at k is
+  determined by x{[}:k+L{]}, and so by p;
+\item
+  \textbf{(H2) per-character rendering:} the region's text t contributes enc(t) to the message, where enc(uv) =
+  enc(u)·enc(v) (the identity, or JSON string escaping), and nothing else in the message depends on t.
+\end{itemize}
+
+Then E(p) contains enc(p{[}s:\textbar p\textbar\ensuremath{-}L{]}), so every character of the region is released at most L characters after it is
+read.
+
+\emph{Proof.} By (H1), ends at positions k \ensuremath{\le} \textbar p\textbar{} \ensuremath{-} L are decided by p alone. The semantics is still inside the region
+after p, so none of them is an end, and in every completion p·c the region ends after \textbar p\textbar{} \ensuremath{-} L. Its text in p·c
+therefore starts with p{[}s:\textbar p\textbar\ensuremath{-}L{]}, and by (H2) every M(p·c) contains enc(p{[}s:\textbar p\textbar\ensuremath{-}L{]}) at the same place. \ensuremath{\blacksquare}
+
+Which regions satisfy the hypotheses:
+
+\begin{itemize}
+\item
+  \textbf{Marker-terminated regions.} A region that ends at the first occurrence of a marker satisfies (H1), with L the
+  longest marker length. It has a sharper bound: only the longest suffix that is a proper prefix of a marker is ever
+  held.
+\item
+  \textbf{JSON values.} A JSON value that ends at its closing bracket satisfies (H1) with L = 1.
+\item
+  \textbf{The seven formats:}
+
+  \begin{itemize}
+    \item
+    Hermes and DeepSeek arguments are JSON text passed through.
+  \item
+    Qwen3-XML string values are marker-terminated.
+  \item
+    GLM and DSML string values are marker-terminated until a call-close or next-parameter marker appears inside them.
+    From then on recovery applies (feature 4 below) and (H1) fails.
+  \item
+    Content satisfies (H2) except for runs of whitespace, which may be trimmed (feature 2).
+  \item
+    A string-or-null value violates (H2) only by its first four characters (\texttt{None}, \texttt{null}), so its delay stays
+    bounded.
+  \end{itemize}
+\end{itemize}
+
+In eager mode, then, these regions have delay bounded by marker length. Proposition 2 is sufficient, not necessary.
+
+\textbf{Checked mechanically.} The hypotheses are argued above from the format specs. Their conclusion can also be checked
+without a continuation bank. Our parser is the reference, so it is sound against it (Proposition 1) and shows no
+more than E. If the parser holds back at most L characters of a region, then so does E.
+
+\texttt{eval/\allowbreak{}holdback\_\allowbreak{}check.\allowbreak{}py} checks this on every region body made of up to three \emph{atoms}, plus 20,000 random longer
+bodies per region:
+
+\begin{itemize}
+\item
+  the atoms are every proper prefix of every marker that can end or interrupt the region, plus \texttt{x}, a space and a
+  newline;
+\item
+  full recovery markers are excluded, since recovery is unbounded (§3.3, feature 4);
+\item
+  JSON arguments are covered by a small JSON grammar whose strings are built from the same atoms, escapes and
+  non-ASCII characters.
+\end{itemize}
+
+It covers content in five formats (both policies), Qwen3 XML, GLM and DSML string values, and the JSON arguments
+of Hermes and DeepSeek V3/V3.1: 2.4 million inputs and 110 million prefixes in all (\texttt{results/\allowbreak{}holdback-{}check.\allowbreak{}txt}).
+
+\begin{itemize}
+\item
+  \textbf{No prefix was unsound.}
+\item
+  \textbf{The held text always had the predicted form.} It was a proper prefix of a terminator, for content after a
+  whitespace run, and empty for JSON.
+\item
+  \textbf{The maximum held matched the bound.} It equalled the longest proper marker prefix in every region (10 for
+  \texttt{\allowbreak{}\textless{}tool\_\allowbreak{}call}, 24 for XML's \texttt{\textbackslash{}n\allowbreak{}\textless{}/\allowbreak{}parameter\textgreater{}\allowbreak{}\textbackslash{}n\allowbreak{}\textless{}/\allowbreak{}function}), except DSML content (21 against 22). JSON arguments
+  held nothing.
+\end{itemize}
+
+\subsection{Five ways to lose it, each with a lower bound for every parser}\label{sec:features}
+
+Each feature below breaks one hypothesis or premise of Proposition 2. Each comes with two completions of the same
+prefix that disagree on n characters, so no parser can release those characters before the disagreement is resolved.
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\item
+  \textbf{Strict policy} (premise: the call is in E). p = \texttt{\allowbreak{}\textless{}tool\_\allowbreak{}call\textgreater{}\allowbreak{}\textbackslash{}n\{"name":\allowbreak{}~\allowbreak{}"f",\allowbreak{}~\allowbreak{}"arguments":\allowbreak{}~\allowbreak{}\{"a":\allowbreak{}~\allowbreak{}"} x\ensuremath{^{n}}. With
+  \texttt{"\}\}\textbackslash{}n\allowbreak{}\textless{}/\allowbreak{}tool\_\allowbreak{}call\textgreater{}\allowbreak{}} the call exists with x\ensuremath{^{n}} in its argument. At end of stream there is no call. Every argument
+  character waits for the call's close.
+\item
+  \textbf{Whitespace trimming} (H2). Content whitespace directly before a call, or at end of stream, is dropped. With
+  p = \texttt{hi} + n spaces, the continuation \texttt{there} gives the content \texttt{hi}, n spaces, \texttt{there}. A call or end of stream
+  gives \texttt{hi}. The spaces wait for the next non-space character.
+\item
+  \textbf{Typed values with a string fallback} (H2). A tag-format value is coerced to its declared type, and falls back
+  to the raw string if it does not fit. With p = \texttt{\allowbreak{}\textless{}parameter=\allowbreak{}a\textgreater{}\allowbreak{}\textbackslash{}n} 1\ensuremath{^{n}}, closing the value gives \texttt{\{"a":\allowbreak{}~\allowbreak{}11…1\}}. One
+  more \texttt{x} gives \texttt{\{"a":\allowbreak{}~\allowbreak{}"11…1x"\}}. They disagree right after \texttt{\{"a":\allowbreak{}}, so the whole value waits for its close.
+\item
+  \textbf{Recovery that reinterprets text already read} (H1). CanIToolCall's rule 1 lets an unclosed value end at a
+  call-close or next-parameter marker. Text after such a marker is undecided until the value's close arrives (it
+  was text) or a value-open arrives first (the value ended at the marker). With p =
+  \texttt{\allowbreak{}\textless{}tool\_\allowbreak{}call\textgreater{}\allowbreak{}f\allowbreak{}\textless{}arg\_\allowbreak{}key\textgreater{}\allowbreak{}a\allowbreak{}\textless{}/\allowbreak{}arg\_\allowbreak{}key\textgreater{}\allowbreak{}\allowbreak{}\textless{}arg\_\allowbreak{}value\textgreater{}\allowbreak{}v\allowbreak{}\textless{}/\allowbreak{}tool\_\allowbreak{}call\textgreater{}\allowbreak{}} x\ensuremath{^{n}}, the continuation \texttt{\allowbreak{}\textless{}/\allowbreak{}arg\_\allowbreak{}value\textgreater{}\allowbreak{}\allowbreak{}\textless{}/\allowbreak{}tool\_\allowbreak{}call\textgreater{}\allowbreak{}} gives the
+  value \texttt{v\allowbreak{}\textless{}/\allowbreak{}tool\_\allowbreak{}call\textgreater{}\allowbreak{}}x\ensuremath{^{n}} and no content. End of stream gives the value \texttt{v} and x\ensuremath{^{n}} as content.
+\item
+  \textbf{End-of-stream decisions} (premise: the region's kind is fixed). Llama 3's output is a call only if \emph{all} of it
+  is \texttt{;}-separated call objects. With p = \texttt{\{"name":\allowbreak{}~\allowbreak{}"f",\allowbreak{}~\allowbreak{}"parameters":\allowbreak{}~\allowbreak{}\{"a":\allowbreak{}~\allowbreak{}"} x\ensuremath{^{n}}, the continuation \texttt{"\}\}} gives a
+  call. \texttt{"\}\}~\allowbreak{}tail} gives the whole text as content. Nothing of a Llama call can be streamed.
+\end{enumerate}
+
+All five pairs were checked against the parser (\texttt{eval/\allowbreak{}delay\_\allowbreak{}scaling.\allowbreak{}py}, \texttt{notes/\allowbreak{}prototype.\allowbreak{}md}).
+
+\textbf{The classical form.} Choffrut characterised the string functions that a subsequential transducer can compute
+(a deterministic finite-state machine that writes output as it reads). They are the functions of \emph{bounded
+variation} for d(u, v) = \textbar u\textbar{} + \textbar v\textbar{} \ensuremath{-} 2\textbar u \ensuremath{\wedge} v\textbar, where u \ensuremath{\wedge} v is the longest common prefix, plus a regularity
+condition \cite[Thm 6]{mohri1997} \cite{choffrut1978}. Every pair above violates bounded variation. The two inputs
+differ by a continuation of fixed length, so they stay within a constant d of each other for every n.~Under a
+content-first encoding of messages, their outputs are at distance at least n.~Unbounded inherent delay is the
+streaming face of unbounded variation.
+
+\textbf{The automaton form.} For queries on words given by deterministic automata, delay is unbounded exactly when a cycle
+of the automaton passes only through states that are not yet safe for selection. In that case a word pumps the
+cycle, and otherwise the delay is the longest path through such states \cite[Prop. 13, Thm. 4]{gnt2011}. Each pair above
+has this shape. It repeats one unit (x, a space, a digit) in a state where neither completion is ruled out yet. Our
+semantics track JSON nesting and declared types, so they are not finite-state, and the algorithm does not apply to
+them directly.
+
+\textbf{Unbounded delay is unbounded memory.} In node selection the two come apart. A query that selects the first letter
+of every word ending in \texttt{b} has unbounded delay but only one undecided candidate at a time \cite[after Prop.
+6]{gnt2011}. That is the shape of features 1 and 5. A candidate there costs one pointer. Here an undecided character has to
+be stored, so the two coincide.
+
+\textbf{Proposition 3.} Model a streaming parser as a machine whose output delta for each input depends only on its state
+and that input. Take a prefix q, a continuation c, and a set of payload characters \ensuremath{\Sigma}. Suppose that for all u \ensuremath{\in} \ensuremath{\Sigma}\ensuremath{^{n}}:
+
+\begin{itemize}
+\item
+  E(q·u) is the same message W;
+\item
+  the messages M(q·u·c) are pairwise distinct and have the same \emph{shape}: the same length in every field (content,
+  reasoning, number of calls, each call's name and arguments).
+\end{itemize}
+
+Then every sound streaming parser whose final output is M has at least \textbar \ensuremath{\Sigma}\textbar \ensuremath{^{n}} different states after the prefixes q·u.
+That is, it needs n·log\ensuremath{_{2}}\textbar \ensuremath{\Sigma}\textbar{} bits of memory.
+
+\emph{Proof.} Suppose q·u and q·u\ensuremath{'} lead to the same state, with u \ensuremath{\neq} u\ensuremath{'}. Then reading c and finishing appends the same
+delta \ensuremath{\Delta} to both, so the final messages are S(q·u)·\ensuremath{\Delta} and S(q·u\ensuremath{'})·\ensuremath{\Delta}. They have the same shape, so S(q·u) and S(q·u\ensuremath{'})
+have the same length in every field. Both are prefixes of W (soundness), so they are equal field by field. Then
+the final messages are equal, which contradicts distinctness. \ensuremath{\blacksquare}
+
+The five pairs of this section meet the hypotheses with \textbar \ensuremath{\Sigma}\textbar{} = 2, each payload character rendering as one character
+(\texttt{eval/\allowbreak{}memory\_\allowbreak{}witness.\allowbreak{}py}, all 1,024 payloads at n = 10, sampled inputs certified earliest). So whitespace
+trimming, typed values with a fallback, recovery rule 1, Llama's end-of-stream rule and the strict policy each force
+every correct parser to buffer the payload itself:
+
+\begin{itemize}
+\item
+  \textbf{Strict.} Every correct parser buffers each call until its close. CallDiff's fix, which holds calls to the end
+  of the stream, pays this memory and more.
+\item
+  \textbf{Bounded delay.} A parser at the bound of a format with bounded delay k holds at most k undecided characters at
+  any time, beyond its own nesting and type state.
+\end{itemize}
+
+\subsection{Table 1, and what it means for format design}
+
+Every input below is certified earliest by the checker (§4) in both policies, so the numbers belong to the format,
+not to our parser. Delay is the maximum over the n payload characters.
+
+\begin{table*}[t]
+\centering\small
+\caption{Delay of each feature, in characters, on inputs certified earliest in both policies; the maximum over the n payload characters.}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+input (payload of n characters) & eager delay, n = 10 / 100 / 1,000 & strict delay, n = 1,000 & class \\
+\midrule
+Hermes, string argument & 0 / 0 / 0 & 1,016 & bounded \\
+Qwen3 XML, string value & 0 / 0 / 0 & 1,038 & bounded \\
+Qwen3 XML, value made of \texttt{\allowbreak{}\textless{}/\allowbreak{}parameter}x repeated & 11 / 11 / 11 & 1,045 & bounded (marker length) \\
+Hermes, content made of \texttt{\allowbreak{}\textless{}tool\_\allowbreak{}cal}x repeated & 9 / 9 / 9 & 9 & bounded (marker length) \\
+DSML, \texttt{string=\allowbreak{}"true"} value & 0 / 0 / 0 & 1,034 & bounded \\
+Hermes, spaces inside content & 11 / 101 / 1,001 & 1,001 & trimming \\
+Qwen3 XML, integer value & 35 / 125 / 1,025 & 1,038 & typed \\
+GLM, integer value & 22 / 112 / 1,012 & 1,024 & typed \\
+DSML, \texttt{string=\allowbreak{}"false"} value & 28 / 118 / 1,018 & 1,034 & typed \\
+GLM, \texttt{\allowbreak{}\textless{}/\allowbreak{}tool\_\allowbreak{}call\textgreater{}\allowbreak{}} inside a value & 22 / 112 / 1,012 & 1,024 & recovery \\
+Llama, whole-JSON call & 14 / 104 / 1,004 & 1,004 & end of stream \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+(Full table, 19 input families under the fallback contract and 9 under the declared contract of §3.5, every row
+certified: \texttt{results/\allowbreak{}delay-{}scaling.\allowbreak{}txt}.)
+
+The unbounded classes are design choices, and each has a streamable alternative:
+
+\begin{itemize}
+\item
+  \textbf{Typed values:} every integer, boolean or object argument in Qwen3 XML, GLM and DSML waits for its close.
+
+  \begin{itemize}
+    \item
+    The cause is the fallback to the raw string, not the typing. §3.5 removes the fallback and measures the result.
+  \item
+    DSML's \texttt{string=\allowbreak{}"true|false"} attribute fixes the kind before the value starts, but a \texttt{false} value still falls
+    back.
+  \item
+    In real outputs most typed values are short (§3.5): the wait matters for object and array values, and for
+    engines that wait longer than the bound (vLLM shows such values only after the next parameter, §6).
+  \end{itemize}
+\item
+  \textbf{Trimming} costs only the length of a whitespace run, which is short in practice.
+\item
+  \textbf{Recovery rules} trade latency for robustness, and a contract writer can now state that trade precisely. Rule 1
+  makes delay unbounded, because whether a value ended at a marker depends on text arbitrarily far ahead. Suppose a
+  rule ended a value at a call-close marker only when the next value-open, or the end of the stream, follows at
+  once. That rule decides within one marker length of the call-close, so it keeps (H1).
+\item
+  \textbf{Strict} is a policy, not a format: it buys ``a call exists only when complete'' with a delay of the call's
+  length.
+\item
+  \textbf{Constrained decoding is a schema} (§2.2). If a grammar guarantees well-typed values, the fallback never
+  applies, so typed values become as streamable as under the declared contract of §3.5. The strict pair needs a
+  stream that ends inside a call. A decoder can still be cut there by a token limit, so a grammar removes that pair
+  only if a cut call is excluded too. We have not measured engines under constrained decoding.
+\end{itemize}
+
+\subsection{A streamable typed-value contract}\label{sec:contract}
+
+Under the \textbf{declared} contract, the declared type alone decides how a tag-format value is read. A value whose
+declared types exclude \texttt{string} is read as JSON of one of those types. Anything else makes the call malformed, so
+strict drops it and eager flags it incomplete. It never becomes a string.
+
+Real models do not write strict JSON. In the held-out outputs (§5.3), Qwen3.5-0.8B writes \texttt{True}, \texttt{False} and minutes
+as \texttt{00}, so the contract
+accepts the same spellings as CanIToolCall's coercion:
+
+\begin{itemize}
+\item
+  \texttt{True}/\texttt{False}/\texttt{None} and \texttt{true}/\texttt{false}/\texttt{null};
+\item
+  numbers with a leading \texttt{+} or leading zeros, \texttt{.\allowbreak{}5} and \texttt{1.\allowbreak{}}.
+\end{itemize}
+
+Each is rendered as canonical JSON (\texttt{00} becomes \texttt{0}, \texttt{.\allowbreak{}5} becomes \texttt{0.\allowbreak{}5}). \texttt{NaN} and \texttt{Infinity} are rejected:
+Python's \texttt{json.\allowbreak{}loads} accepts them, but they are not JSON.
+
+The value then streams as it is read:
+
+\begin{itemize}
+\item
+  a literal is held until it is complete, at most 5 characters;
+\item
+  a number streams digit by digit, holding only a \texttt{+}, a run of leading zeros, or a \texttt{.\allowbreak{}} until its next character;
+\item
+  objects and arrays stream as JSON text.
+\end{itemize}
+
+Only the run of leading zeros is unbounded, and it is like trimming. The value lexer is property-tested against the
+fallback coercion (\texttt{eval/\allowbreak{}declared\_\allowbreak{}check.\allowbreak{}py}, 50,000 cases, 0 failures). An accepted value equals what the fallback
+coerces it to. A rejected value is one the fallback would turn into a string.
+
+\begin{table}[t]
+\centering\small
+\caption{Typed values under the fallback contract (CanIToolCall) and the declared contract.}
+\begin{tabularx}{\columnwidth}{>{\raggedright\arraybackslash}p{0.45\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+ & fallback (CanIToolCall) & declared \\
+\midrule
+eager delay, typed values (Qwen3 XML integer and object, GLM integer, DSML \texttt{string=\allowbreak{}"false"}), n = 1,000 & 1,012--1,027 & 0 \\
+certified earliest, fixtures / random texts (both policies) & yes / yes & yes / yes (41,877 / 410,442 prefixes, 0 / 0) \\
+CanIToolCall tag-format fixtures whose result changes, strict / eager & -- & 0 / 1 of 169 \\
+held-out Qwen3.5-0.8B outputs whose result changes, strict / eager & -- & 2 / 2 of 352 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+What changes:
+
+\begin{itemize}
+\item
+  \textbf{Held out.} The 2 held-out changes are both \texttt{\allowbreak{}\textless{}parameter=\allowbreak{}repeat\textgreater{}\allowbreak{}\allowbreak{}\textless{}/\allowbreak{}parameter\textgreater{}\allowbreak{}} for a boolean. The fallback reads
+  it as the string \texttt{""}, which is not a boolean either. The declared contract makes the call malformed.
+\item
+  \textbf{Fixtures.} The one fixture change is a GLM stream cut inside \texttt{3.\allowbreak{}14}. Under the fallback the cut drops the
+  number. Under the declared contract it was already streamed, so the incomplete call keeps it.
+\item
+  \textbf{Unchanged.} Results under the fallback contract are unchanged at every prefix of 2,381 inputs, against the
+  parser before the contract was added.
+\item
+  \textbf{GLM.} On the 352 held-out GLM-4.6V-Flash outputs (§5.3) the declared contract changes no result in either
+  policy. All 159 typed values in their calls fit their declared type.
+\item
+  \textbf{DSML.} On the 352 held-out DeepSeek V4.1 Flash outputs (§5.3) it changes no result either. All 144 typed
+  values fit their declared type.
+\end{itemize}
+
+How long typed values are in practice (Table 3):
+
+\begin{table*}[t]
+\centering\small
+\caption{Length of argument values in characters: typed (a non-string declared type) and string values.}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.24\linewidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+ & values & typed & typed length median / max & string length median / max \\
+\midrule
+held-out Qwen3.5-0.8B (Qwen3 XML) & 733 & 180 (25\%) & 1.5 / 51 & 6 / 1,198 \\
+held-out GLM-4.6V-Flash (GLM) & 624 & 159 (25\%) & 2 / 51 & 8 / 1,451 \\
+held-out DeepSeek V4.1 Flash (DSML) & 613 & 144 (23\%) & 2 / 51 & 8 / 1,516 \\
+CanIToolCall fixtures, Qwen3 XML & 99 & 34 (34\%) & 2 / 89 & 6 / 3,838 \\
+CanIToolCall fixtures, GLM & 75 & 16 (21\%) & 4 / 100 & 6 / 2,999 \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+The unbounded delay is real, but the values it applies to are short. A contract writer gives up little by dropping
+the fallback, and gains a format in which every kind of value streams. The recovery rule (feature 4) is untouched.

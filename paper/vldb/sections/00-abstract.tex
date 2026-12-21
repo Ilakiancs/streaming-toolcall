@@ -1,0 +1,15 @@
+\begin{abstract}
+LLM serving engines parse a model's tool calls while the output streams, so that an agent can act on a call before
+generation ends. A streaming parser can fail in two directions: it can show text that later tokens contradict, or
+hold text that is already decided, which costs the client latency and the server memory. Engines make ad hoc choices
+between the two, and there is no definition of the best possible behaviour to judge them by. We give one: relative
+to a batch semantics, the earliest output after a prefix is what every completion of that prefix agrees on. We show
+that soundness against a parser's own batch result is free, so the optimum needs a fixed reference. We give a
+sufficient condition for bounded delay, and identify five features of current formats under which delay, and
+memory, are unbounded for every parser; for one of them, typed values with a string fallback, we give a streamable
+contract that changes 2 of 1,056 real outputs. We build a checker that certifies earliestness prefix by prefix, and
+a parser that it certifies on every prefix of 6,581 test texts and 1,403 real model outputs. On those outputs, from
+four models, vLLM is within 0.2 tokens of the bound on average, while SGLang shows XML argument values 58 tokens
+late and DeepSeek calls only once they close; both engines report calls the model never finished as finished ones.
+On an H100, the earliest parser raises throughput over vLLM's Hermes parser by 18.5\% and 24.4\% in two runs.
+\end{abstract}

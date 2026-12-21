@@ -1,0 +1,55 @@
+% Figure 1: one Hermes-format stream and what three parsers show after three prefixes (eager policy).
+% The "earliest" row is earlystream's output at those prefixes (computed, see paper/vldb/figures/README.md).
+\begin{figure*}[t]
+\centering
+\scriptsize
+\begin{tikzpicture}[
+    seg/.style={font=\ttfamily\scriptsize, inner sep=0pt, outer sep=0pt, anchor=base west},
+    cut/.style={draw=vizblue, line width=0.8pt},
+    cutlab/.style={font=\sffamily\scriptsize\bfseries, text=vizblue, anchor=south}]
+  \node[seg] (a) at (0,0) {Sure.<tool\_ca};
+  \node[seg] (b) at ($(a.base east)+(4pt,0)$) {ll>$\hookleftarrow$\{"name": "write\_f};
+  \node[seg] (c) at ($(b.base east)+(4pt,0)$) {ile", "arguments": \{"path": "a.py", "content": "print(1};
+  \node[seg] (d) at ($(c.base east)+(4pt,0)$) {)\textbackslash n"\}\}$\hookleftarrow$</tool\_call>};
+  \foreach \n/\l in {a/$p_1$, b/$p_2$, c/$p_3$, d/end} {
+    \draw[cut] ($(\n.base east)+(2pt,-0.12)$) -- ($(\n.base east)+(2pt,0.30)$);
+    \node[cutlab] at ($(\n.base east)+(2pt,0.30)$) {\l};
+  }
+  \node[font=\sffamily\scriptsize, text=vizgray, anchor=base east] at ($(a.base west)+(-0.15,0)$) {stream};
+\end{tikzpicture}
+
+\vspace{4pt}
+\renewcommand{\arraystretch}{1.25}
+\newcommand{\bad}[1]{\textcolor{vizred}{\ttfamily #1}~\textcolor{vizred}{\textsf{\textbf{contradicted}}}}
+\newcommand{\held}[1]{\textcolor{vizgray}{\textsf{\itshape #1}}}
+\newcommand{\call}[2]{call \texttt{#1}, arguments \texttt{#2}}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+parser & after $p_1$ & after $p_2$ & after $p_3$ & at the end \\
+\midrule
+too early &
+  content \bad{Sure.<tool\_ca} &
+  \bad{call write\_f} &
+  \call{write\_file}{\{"path": "a.py", "content": "print(1} &
+  the complete call \\
+too late &
+  content \texttt{Sure.} &
+  content \texttt{Sure.} &
+  \held{no call yet: waits for </tool\_call>} &
+  the complete call \\
+\textbf{earliest} $E(p)$ &
+  content \texttt{Sure.} \held{(\texttt{<tool\_ca} may be markup)} &
+  \held{no call yet (the name may grow)} &
+  \call{write\_file}{\{"path": "a.py", "content": "print(1} &
+  the complete call \\
+\bottomrule
+\end{tabularx}
+\caption{One stream in the Hermes format and what three parsers show after three prefixes, under the eager policy.
+A too-early parser shows text that later tokens contradict: \texttt{<tool\_ca} becomes markup, not content, and the
+name \texttt{write\_f} becomes \texttt{write\_file}. A too-late parser is sound but shows nothing of the call until
+it closes, so an agent cannot start writing the file. The earliest parser shows, after each prefix, exactly what
+every possible continuation agrees on.}
+\Description{A token stream "Sure.<tool_call>{name: write_file, arguments: {path: a.py, content: print(1)}}</tool_call>"
+cut at three prefixes, and a table of what a too-early, a too-late and the earliest parser show after each prefix.}
+\label{fig:overview}
+\end{figure*}

@@ -1,0 +1,68 @@
+\section{Introduction}\label{sec:intro}
+\input{figures/fig-overview}
+
+A language model that calls a tool writes the call as text, in a format of its own: JSON inside
+\code{<tool_call>} tags (Hermes, Qwen3), XML-like parameters (Qwen3-Coder), \code{<arg_key>}/\code{<arg_value>}
+pairs (GLM), DeepSeek's DSML markup, or a bare JSON object for the whole output (Llama~3). The serving engine turns
+this text into a structured message (content, reasoning, and calls with their arguments) and sends it to the client
+as a stream of deltas. Streaming is the point: an agent that is told to write a file can show the file, or start
+writing it, while the model is still generating it.
+
+Parsing a stream is harder than parsing a finished output, because the parser has to decide what each piece of
+text is before it has seen what follows. Figure~\ref{fig:overview} shows the two ways to get this wrong on a single
+stream. A parser that shows text \emph{too early} commits to something that later tokens contradict: after
+$p_1$ it shows \code{<tool_ca} as content, but the text is the start of a call marker; after $p_2$ it starts a call
+named \code{write_f}, but the name is \code{write_file}. A client cannot retract what it has already acted on, and
+such contradictions are frequent: CallDiff finds 1,023 streaming divergences in 1,356 token-boundary variants on
+SGLang~0.5.23, and shows that they can turn into authorization bypasses~\cite{calldiff}. A parser that shows text
+\emph{too late} never contradicts itself, but its client waits: after $p_3$ the file's content is decided up to
+\code{print(1}, yet nothing of the call is visible until \code{</tool_call>} arrives. CallDiff's own fix is of
+this kind; it buffers tool-call text until the end of the stream, and leaves its cost unmeasured.
+
+Between these two failures there should be an optimum, but no engine or library states one. llm-dialects promises
+``nothing emitted that might be taken back'' and that a split marker ``is held, minimally, until it is
+decided''~\cite{llmdialects}; Hugging Face's response parser holds tokens ``until we're sure''~\cite{hfresponseparsing}.
+Neither says when text is decided, and neither checks that its parser shows text at that point. Without a
+definition, there is no way to tell whether a parser that holds text is being careful or merely slow, or how much
+of the holding is forced by the format itself.
+
+\para{Earliest emission.} We define the optimum, following earliest query answering on streamed
+trees, where an answer is output as soon as it is certain~\cite{gnt2011,eqastreamed}. Here the output is not a set
+of nodes but a growing message. Fix a reference batch semantics $\M$, which says what a finished output means,
+including a cut-off or malformed one; we take it from the CanIToolCall fixtures and recovery
+contract~\cite{canitoolcall}. After a prefix $p$, the earliest output $\Earl(p)$ is the longest message that
+$\M(p \cat c)$ extends for every completion $c$ of $p$. A streaming parser is \emph{sound} if it never shows more
+than $\Earl(p)$, and \emph{earliest} if it always shows exactly $\Earl(p)$. In Figure~\ref{fig:overview}, the
+earliest parser holds \code{<tool_ca} and the partial name, because some completion contradicts each of them, and
+streams the file's content as soon as the call's name is complete, because no completion can change that content.
+
+The definition turns ``streams as early as it can'' into a property that can be proved for a format, checked for a
+parser, and measured for an engine. It also separates two kinds of delay that look the same from outside: delay
+that the format forces on every parser, and delay that a particular implementation adds.
+
+\para{Contributions.} The paper makes five contributions.
+\begin{itemize}
+\item \emph{A definition of sound and earliest streaming} for tool-call parsing, relative to a reference batch
+  semantics (\S\ref{sec:defs}). We observe that soundness against a parser's own batch result holds by
+  construction, so both properties must be judged against a fixed reference; otherwise a parser, or a delay
+  metric, can hide lateness by changing what a cut-off stream means.
+\item \emph{An account of where delay comes from} (\S\ref{sec:delay}). Bounded lookahead and per-character
+  rendering suffice for delay bounded by marker length. Five features of current formats break this: the strict
+  call policy, whitespace trimming, typed values with a string fallback, recovery rules that reinterpret text
+  already read, and end-of-stream decisions. For each we give a pair of completions that forces unbounded delay on
+  every parser, and show that the same pair forces memory linear in the payload. For typed values we give a
+  contract without the fallback, under which every typed value streams; it changes 2 of 1,056 real outputs.
+\item \emph{A checker that certifies earliestness} prefix by prefix, using completions as witnesses, validated
+  with planted-late mutants (\S\ref{sec:checker}). On our own parser it found five lateness bugs, one of them
+  unbounded, and a crash.
+\item \emph{earlystream, a parser at the bound} (\S\ref{sec:parser}), certified earliest on every prefix of the
+  281 CanIToolCall fixtures, 6,300 random and corrupted texts, and 1,403 real outputs of four models, in both
+  policies. It returns the same calls as DeepSeek's own reference decoder on all 290 finished DeepSeek outputs.
+\item \emph{A measurement of vLLM~0.34 and SGLang~1.0 against the bound} (\S\ref{sec:engines}), token by token on
+  fixtures and on real outputs of four models. vLLM is within 0.2 tokens of the bound on average; SGLang shows
+  Qwen3-XML values a mean of 58 tokens late and DeepSeek calls only once they close. Both engines report calls the
+  model never finished as finished calls, and SGLang trims whitespace from DeepSeek string values, changing 72 of
+  290 finished outputs. End to end (\S\ref{sec:e2e}), the earliest parser raises throughput over vLLM's Hermes
+  parser by 18.5\% and 24.4\% in two H100 runs at 256 concurrent streams.
+\end{itemize}
+

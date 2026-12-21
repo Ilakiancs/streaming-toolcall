@@ -1,0 +1,52 @@
+\section{Definitions}\label{sec:defs}
+
+\subsection{Messages and the prefix order}
+
+A message is a triple (content, reasoning, calls), where each call is a name, an argument string and a completeness
+flag. a \ensuremath{\sqsubseteq} b if a's content and reasoning are prefixes of b's, a has at most as many calls, corresponding calls have
+equal names, and each argument string of a is a prefix of b's. This is what a client can see grow: text is
+appended, calls are appended, and arguments are appended. For a set of messages, glb is the field-wise longest
+common prefix. A later call is included only if every earlier call is identical in all the messages.
+
+\subsection{Sound and earliest}
+
+A batch semantics M maps a complete model output to a message. For a prefix p, let C(p) be all strings c (including
+the empty string: the model may stop) and define
+
+\[ E(p) \;=\; \mathrm{glb}\,\{\, M(p\cdot c) : c \in C(p) \,\}. \]
+
+E(p) is what every possible future agrees on: the most any parser can show after p without risking a contradiction.
+A streaming parser S, which shows S(p) after reading p, is \textbf{sound} if S(p) \ensuremath{\sqsubseteq} E(p) for every p, and \textbf{earliest}
+if S(p) = E(p) for every p.~An earliest parser is automatically chunk-invariant: S(p) depends on p only, not on how
+p was split into deltas.
+
+C(p) is the set of \emph{all} strings. In the terms of Gauwin, Niehren and Tison, this is the universal schema: they
+restrict continuations to the documents a schema allows \cite[Def. 3, §4.4]{gnt2011}. A smaller set of continuations
+can only make E larger. Grammar-constrained decoding is such a schema, and §3.4 returns to it.
+
+Two policies give two semantics, and so two optima. Under \textbf{strict}, a call exists only once its own close marker
+arrives. Unfinished or malformed calls are not calls, as CanIToolCall's recovery contract requires. Under
+\textbf{eager}, a call is committed once its name is complete and its arguments stream. A call that ends unfinished is
+kept and flagged incomplete, and nothing already shown is retracted.
+
+\subsection{Soundness against yourself is free}\label{sec:free}
+
+\textbf{Proposition 1.} Let S be a parser that only appends to its message, and let its batch result be ``feed the whole
+text, then finish'': M\_S(t) = finish(S after t). Then S is sound with respect to M\_S.
+
+\emph{Proof.} For any completion c, M\_S(p·c) is reached from the state after p by appending only. So S(p) \ensuremath{\sqsubseteq} M\_S(p·c) for
+every c, hence S(p) \ensuremath{\sqsubseteq} glb = E\_S(p). \ensuremath{\blacksquare}
+
+So ``stream equals non-stream'' and ``the stream never contradicts itself'' are consequences of construction, not
+achievements. What has to be checked is (a) that M\_S is the \emph{right} semantics (conformance against fixtures), and
+
+\begin{enumerate}
+\def\labelenumi{(\alph{enumi})}
+\setcounter{enumi}{1}
+\item
+  that S is earliest for it. The reference must be fixed independently of the parser under test. Otherwise a
+  parser can hide lateness by also changing what a truncated stream means. Our mutant ``eager arguments wait for a
+  string char'' does exactly this: it holds argument text and drops it at end of stream. Against its own semantics it
+  is sound by Proposition 1 and passes every stream-equals-batch test; against the unmodified parser's semantics it is
+  946 prefixes late (§4.2).
+\end{enumerate}
