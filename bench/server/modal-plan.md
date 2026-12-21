@@ -27,16 +27,19 @@ selection (that adds 1.15–1.75×) and no non-preemptible option (3× on CPU an
 
 ## How it runs
 
-* `bench/server/modal_app.py` (to write): an image with uv + vllm==0.34.0, plus one function with `gpu="H100"`,
-  `cpu=4`, `memory=32768` and `timeout=9000` (2.5 h, Modal's own hard stop). It runs `run_aws()` with
-  `EXPECT_GPU='H100'` and returns the results zip to the laptop. No volumes, secrets or web endpoints.
+* `bench/server/modal_app.py` (written, with client modal 1.7.1 in `.engines/venv-modal`): a debian-slim 3.12 image
+  with the hash-checked `serverab_aws.py`, and one function with `gpu="H100"`, `cpu=4.0`, `memory=32768`,
+  `timeout=9000` (Modal's default is 300 s), `retries=0` and `max_containers=1`. It applies `run_aws()`'s cells with
+  a 2 h budget for starting new cells and returns the results zips to `results/server-ab-modal/`. vLLM is installed
+  at run time by the harness (a few billed GPU minutes). No volumes, secrets or web endpoints.
 * Started with `modal run` from this machine; billing stops when the function returns or hits the timeout. Nothing
   stays deployed.
-* Risk: default Modal functions can be preempted, and the harness does not resume. A preempted run is reported as
-  such and not retried without asking.
+* Risk: default Modal functions can be preempted, and the harness does not resume. A run-once flag in an ephemeral
+  `modal.Dict` makes any rescheduled input return at once, so a preemption cannot cause a second billed run. It is
+  reported and not retried without asking.
 
 ## Needs from the user
 
 1. A Modal account (Starter). Sign-up and `modal token new` (browser login) must be done by the user.
-2. OK to install the `modal` Python client from PyPI into a local venv.
+2. ~~OK to install the `modal` client~~ done: modal 1.7.1 (Apache-2.0) in `.engines/venv-modal`.
 3. Approval of the spend above.
