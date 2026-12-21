@@ -3,8 +3,8 @@ plan (serverab_aws.py, built by build.py, sources embedded and hash-checked) and
 
     .engines/venv-modal/bin/modal run bench/server/modal_app.py
 
-Guards: a 9000 s Modal timeout (hard stop, billing ends with it), the harness's own 2 h budget for starting new
-cells, retries=0, one container, and a run-once flag in an ephemeral Dict so that a preempted input that Modal
+Run 2 (2026-12-21, 4 arms incl. earlystream_v0, 128 and 256 streams; approved cap $3): a 2200 s Modal timeout (hard stop, billing ends with it), the harness's
+own 1500 s budget for starting new cells, retries=0, one container, and a run-once flag in an ephemeral Dict so that a preempted input that Modal
 reschedules returns at once instead of starting a second billed run. Nothing is deployed and nothing persists.
 """
 import hashlib
@@ -25,7 +25,7 @@ image = (modal.Image.debian_slim(python_version='3.12')
 app = modal.App('serverab', image=image)
 
 
-@app.function(gpu=GPU, cpu=4.0, memory=32768, timeout=9000, retries=0, max_containers=1)
+@app.function(gpu=GPU, cpu=4.0, memory=32768, timeout=2200, retries=0, max_containers=1)   # 2200 s x $4.74/h = $2.90
 def run_ab(guard: modal.Dict, sha: str) -> dict:
     if not guard.put('started', time.time(), skip_if_exists=True):
         return {'error': 'restarted after preemption; not running a second time', 'zips': {}}
@@ -35,10 +35,10 @@ def run_ab(guard: modal.Dict, sha: str) -> dict:
     spec = importlib.util.spec_from_file_location('serverab', '/root/serverab_aws.py')
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
-    # same cells as run_aws() in run.py; only the GPU and the time budget differ
-    m.CELLS = ((2000, 16), (2000, 64), (2000, 128), (1000, 256))
+    # run 1 (serverab-a7679420) used ((2000, 16), (2000, 64), (2000, 128), (1000, 256)) and a 2 h budget
+    m.CELLS = ((2000, 128), (1000, 256))
     m.REPS, m.EXPECT_GPU, m.OUT_DIR, m.MAX_SEQS = 3, GPU, '/opt/serverab/out', 256
-    m.TIME_BUDGET_S = 2.0 * 3600
+    m.TIME_BUDGET_S = 1500
     Path(m.OUT_DIR).mkdir(parents=True, exist_ok=True)
     err = None
     try:
@@ -52,7 +52,7 @@ def run_ab(guard: modal.Dict, sha: str) -> dict:
 @app.local_entrypoint()
 def main():
     assert SCRIPT_SHA, 'run bench/server/build.py first'
-    out = HERE.parents[1] / 'results' / 'server-ab-modal'
+    out = HERE.parents[1] / 'results' / 'server-ab-modal-v2'
     out.mkdir(parents=True, exist_ok=True)
     with modal.Dict.ephemeral() as guard:
         r = run_ab.remote(guard, SCRIPT_SHA)

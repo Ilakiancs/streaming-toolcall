@@ -3,6 +3,7 @@ chosen per request (bench/server/timed_plugin.py, --tool-call-parser ab_switch, 
     passthrough  engine-based no-op tool parser: the floor of vLLM's parse path
     hermes       vLLM's own Hermes2ProToolParser
     earlystream  earlystream/vllm_plugin.py, eager policy
+    earlystream_v0  bench/server/vllm_plugin_v0.py, the plugin as first run on the H100
 The prompt is identical across arms, and DelegatingParser.parse_delta is timed per arm in the API server.
 Workload: S identical streaming requests asking the model to copy a synthetic numbered text into write_file
 (greedy decoding, max_tokens = TOKENS), so one long tool call per stream. Every (cell, arm) runs REPS times; within
@@ -20,7 +21,7 @@ MODEL, SHA = 'Qwen/Qwen3-0.6B', 'c1899de289a04d12100db370d81485cdf75e47ca'
 BASE = 'http://127.0.0.1:8000'
 CELLS = ((2000, 10), (6000, 4), (6000, 10))   # (tokens per tool call, concurrent streams)
 REPS = 2
-ARMS = ('passthrough', 'hermes', 'earlystream')
+ARMS = ('passthrough', 'hermes', 'earlystream', 'earlystream_v0')
 TIME_BUDGET_S = 3.0 * 3600         # stop starting new cells after this (Kaggle session limit is 12 h)
 EXPECT_GPU, OUT_DIR, MAX_SEQS = 'T4', '/kaggle/working', 32   # run_aws() overrides these
 

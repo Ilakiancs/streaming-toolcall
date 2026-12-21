@@ -4,7 +4,7 @@ import base64, hashlib, io, json, zipfile
 from pathlib import Path
 here = Path(__file__).resolve().parent
 root = here.parents[1]
-files = sorted(root.glob('earlystream/*.py')) + [here / f for f in ('workload.py', 'client.py', 'timed_plugin.py')]
+files = sorted(root.glob('earlystream/*.py')) + [here / f for f in ('workload.py', 'client.py', 'timed_plugin.py', 'vllm_plugin_v0.py')]
 buf = io.BytesIO()
 with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
     for f in files:

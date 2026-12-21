@@ -8,7 +8,7 @@ cells = json.loads(z.read('cells.json'))
 run = json.loads(z.read('run.json'))
 GPU = z.read('gpu.txt').decode().split(',')[1].strip() if 'gpu.txt' in z.namelist() else 'GPU'
 OUT = Path(sys.argv[2]) if len(sys.argv) > 2 else Path('results/server-ab/summary.md')
-ARMS = ('passthrough', 'hermes', 'earlystream')
+ARMS = ('passthrough', 'hermes', 'earlystream', 'earlystream_v0')
 
 
 def pct(xs, q):

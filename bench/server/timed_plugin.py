@@ -4,6 +4,7 @@
       passthrough  engine-based no-op tool parser (text through as content): the floor of vLLM's parse path
       hermes       vLLM's Hermes2ProToolParser
       earlystream  earlystream/vllm_plugin.py (EARLYSTREAM_POLICY, default eager)
+      earlystream_v0  bench/server/vllm_plugin_v0.py, the plugin as run on the H100 on 2026-12-21
 The prompt is unaffected: vLLM drops chat_template_kwargs the template does not use before rendering, but the parser
 receives them unfiltered. DelegatingParser.parse_delta is timed per arm, so the cost counted includes vLLM's own
 per-delta bookkeeping (StreamState copies for non-engine parsers). Totals go to $PARSER_STATS every 0.25 s."""
@@ -12,12 +13,13 @@ from pathlib import Path
 
 sys.path.insert(0, os.environ.get('EARLYSTREAM_ROOT', str(Path(__file__).resolve().parents[2])))
 from earlystream.vllm_plugin import EarlystreamToolParser  # noqa: E402  (also registers 'earlystream')
+from bench.server.vllm_plugin_v0 import EarlystreamV0ToolParser  # noqa: E402  (the plugin as run on 2026-12-21)
 from vllm.entrypoints.generate.base.protocol import DeltaMessage, ExtractedToolCallInformation  # noqa: E402
 from vllm.parser.abstract_parser import DelegatingParser  # noqa: E402
 from vllm.tool_parsers.abstract_tool_parser import ToolParser, ToolParserManager  # noqa: E402
 from vllm.tool_parsers.hermes_tool_parser import Hermes2ProToolParser  # noqa: E402
 
-ARMS = ('passthrough', 'hermes', 'earlystream')
+ARMS = ('passthrough', 'hermes', 'earlystream', 'earlystream_v0')
 STATS = Path(os.environ.get('PARSER_STATS', '/tmp/parser-stats.json'))
 _s = {a: dict(calls=0, seconds=0.0, max_s=0.0, over_1ms=0, over_10ms=0, parsers=0) for a in ARMS + ('unknown',)}
 _s['pid'] = os.getpid()
@@ -41,7 +43,8 @@ class SwitchToolParser(ToolParser):
     def __new__(cls, tokenizer, tools=None, *a, **k):
         arm = _current_arm[0]
         # No arm (vLLM's startup tokenizer check, or a request without parser_arm): Hermes, counted under 'unknown'.
-        impl = {'passthrough': PassthroughToolParser, 'earlystream': EarlystreamToolParser}.get(arm, Hermes2ProToolParser)
+        impl = {'passthrough': PassthroughToolParser, 'earlystream': EarlystreamToolParser,
+                'earlystream_v0': EarlystreamV0ToolParser}.get(arm, Hermes2ProToolParser)
         return impl(tokenizer, tools)
 
 
