@@ -10,7 +10,7 @@ authors:
 doi: "10.5281/zenodo.25503637"
 repository-code: "https://github.com/Ilakiancs/earliest-emission"
 license: MIT
-version: "1.0.0"
+version: "1.0.1"
 date-released: "2026-12-22"
 keywords:
   - large language models

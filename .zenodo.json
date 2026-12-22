@@ -1,7 +1,7 @@
 {
   "title": "As Early as Possible, and No Earlier: Earliest Emission for Streaming Tool-Call Parsing: code and data",
   "upload_type": "software",
-  "description": "Code, data and paper for a study of streaming tool-call parsing in LLM serving engines. Includes earlystream, a streaming tool-call parser for seven formats certified earliest prefix by prefix; the earliness checker with its witness banks, mutants, fuzzing, delay and memory checks; 1,408 generated outputs of Qwen3-0.6B, Qwen3.5-0.8B, GLM-4.6V-Flash and DeepSeek V4.1 Flash with their token ids; token-level replays of vLLM 0.34.0 and SGLang 1.0.0 against the earliest bound; the in-server throughput experiments on Kaggle and Modal; the analysis code; and the LaTeX source and PDF of the paper.",
+  "description": "Code, data and paper for a study of streaming tool-call parsing in LLM serving engines. Includes earlystream, a streaming tool-call parser for seven formats certified earliest prefix by prefix; the earliness checker with its witness banks, mutants, fuzzing, delay and memory checks; 1,760 generated outputs of Qwen3-0.6B, Qwen3.5-0.8B, GLM-4.6V-Flash, GLM-5.3 and DeepSeek V4.1 Flash with their token ids; token-level replays of vLLM 0.34.0 and SGLang 1.0.0 against the earliest bound, repeated on vLLM 0.35.0 and SGLang 1.0.1; the in-server throughput experiments on Kaggle and Modal; the analysis code; and the LaTeX source and PDF of the paper.",
   "creators": [
     {
       "name": "Puvanendra, Ilakian",
@@ -20,5 +20,5 @@
     "SGLang"
   ],
   "access_right": "open",
-  "version": "1.0.0"
+  "version": "1.0.1"
 }
