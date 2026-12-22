@@ -52,15 +52,15 @@ that the format forces on every parser, and delay that a particular implementati
   call policy, whitespace trimming, typed values with a string fallback, recovery rules that reinterpret text
   already read, and end-of-stream decisions. For each we give a pair of completions that forces unbounded delay on
   every parser, and show that the same pair forces memory linear in the payload. For typed values we give a
-  contract without the fallback, under which every typed value streams; it changes 2 of 1,056 real outputs.
+  contract without the fallback, under which every typed value streams; it changes 2 of 1,408 real outputs.
 \item \emph{A checker that certifies earliestness} prefix by prefix, using completions as witnesses, validated
   with planted-late mutants (\S\ref{sec:checker}). On our own parser it found five lateness bugs, one of them
   unbounded, and a crash.
 \item \emph{earlystream, a parser at the bound} (\S\ref{sec:parser}), certified earliest on every prefix of the
-  281 CanIToolCall fixtures, 6,300 random and corrupted texts, and 1,403 real outputs of four models, in both
+  281 CanIToolCall fixtures, 6,300 random and corrupted texts, and 1,755 real outputs of five models, in both
   policies. It returns the same calls as DeepSeek's own reference decoder on all 290 finished DeepSeek outputs.
 \item \emph{A measurement of vLLM~0.34 and SGLang~1.0 against the bound} (\S\ref{sec:rq2}, \S\ref{sec:rq3}), token by token on
-  fixtures and on real outputs of four models. vLLM is within 0.2 tokens of the bound on average; SGLang shows
+  fixtures and on real outputs of five models. vLLM is within 0.2 tokens of the bound on average; SGLang shows
   Qwen3-XML values a mean of 58 tokens late and DeepSeek calls only once they close. Both engines report calls the
   model never finished as finished calls, and SGLang trims whitespace from DeepSeek string values, changing 72 of
   290 finished outputs. When tokens arrive several per delta, \es{}'s results do not change, while vLLM's DeepSeek

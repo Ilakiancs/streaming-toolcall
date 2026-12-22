@@ -227,18 +227,18 @@ into a string.
 eager delay of typed values, $n = 1000$ & 1,012--1,027 & 0 \\
 certified earliest, fixtures and random texts & yes & yes \\
 tag-format fixtures whose result changes (strict / eager) & -- & 0 / 1 of 169 \\
-held-out outputs whose result changes (strict / eager) & -- & 2 / 2 of 1,056 \\
+held-out outputs whose result changes (strict / eager) & -- & 2 / 2 of 1,408 \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 Table~\ref{tab:contract} summarises the trade. Typed values that waited for their close under the fallback now stream
 with delay 0, and the parser remains certified earliest under the declared contract (41,877 fixture prefixes and
-410,442 random-text prefixes per policy, with no candidate). On real outputs almost nothing changes. Across 1,056
-held-out outputs of Qwen3.5-0.8B, GLM-4.6V-Flash and DeepSeek~V4.1~Flash, two results change, both
+410,442 random-text prefixes per policy, with no candidate). On real outputs almost nothing changes. Across 1,408
+held-out outputs of Qwen3.5-0.8B, GLM-4.6V-Flash, GLM-5.3 and DeepSeek~V4.1~Flash, two results change, both
 \code{<parameter=repeat></parameter>} for a boolean: the fallback reads it as the string \code{""}, which is not a
-boolean either, and the declared contract makes the call malformed. All 159 typed values in the GLM calls and all
-144 in the DeepSeek calls fit their declared type. The one fixture change is a GLM stream cut inside \code{3.14}:
+boolean either, and the declared contract makes the call malformed. All 159 typed values in the GLM-4.6V-Flash calls,
+154 in the GLM-5.3 calls and 144 in the DeepSeek calls fit their declared type. The one fixture change is a GLM stream cut inside \code{3.14}:
 under the fallback the cut drops the number, while under the declared contract it was already streamed, so the
 incomplete call keeps it. Results under the fallback contract are unchanged at every prefix of 2,381 inputs, against
 the parser before the contract was added.
@@ -256,6 +256,7 @@ values.}
 \midrule
 held-out Qwen3.5-0.8B (Qwen3 XML) & 733 & 25\% & 1.5 / 51 & 6 / 1,198 \\
 held-out GLM-4.6V-Flash (GLM) & 624 & 25\% & 2 / 51 & 8 / 1,451 \\
+held-out GLM-5.3 (GLM) & 768 & 20\% & 2 / 51 & 8 / 11,223 \\
 held-out DeepSeek V4.1 Flash (DSML) & 613 & 23\% & 2 / 51 & 8 / 1,516 \\
 fixtures, Qwen3 XML & 99 & 34\% & 2 / 89 & 6 / 3,838 \\
 fixtures, GLM & 75 & 21\% & 4 / 100 & 6 / 2,999 \\

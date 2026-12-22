@@ -15,9 +15,10 @@ fixtures; a model that writes typed values in a looser form than CanIToolCall's 
 that the fallback keeps as strings.
 
 \para{The measurements.} Delay is measured in tokens of each format's tokenizer, on fixtures in six formats and on
-outputs of four models in four formats, with tool calls only. The models are small or mid-sized; there are no real
-DeepSeek~V3/V3.1 outputs; GLM sampling used the model's own top-k of 2, so its outputs vary less than the others; and
-the DeepSeek outputs come from a hosted endpoint, where we pin the encoder and tokenizer and keep the returned token
-ids, but know the served weights only by the provider's model id. The end-to-end measurement uses one model and one
+outputs of five models in four formats, with tool calls only. Four of the models are small or mid-sized, and GLM-5.3
+is a mixture of 256 experts; there are no real DeepSeek~V3/V3.1 outputs; GLM-4.6V-Flash sampling used the model's own
+top-k of 2, so its outputs vary less than the others; and the DeepSeek and GLM-5.3 outputs come from hosted
+endpoints, where we pin the encoder and tokenizer and keep the returned token ids, but know the served weights only by
+the provider's model id. The end-to-end measurement uses one model and one
 workload, chosen so that decoding is fast and the API server is stressed early. It compares \es{} with vLLM's Hermes
-parser only, in one T4 run and two H100 runs; the direction of the gain replicated, its size did not.
+parser only, in one T4 run and three H100 runs; the direction of the gain replicated, its size varied from 18.5 to 26.4\%.

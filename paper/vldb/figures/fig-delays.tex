@@ -4,8 +4,8 @@
 \centering
 \begin{tikzpicture}
 \begin{groupplot}[
-    group style={group size=4 by 1, horizontal sep=0.55cm, y descriptions at=edge left},
-    width=0.285\textwidth, height=3.3cm, scale only axis=false,
+    group style={group size=5 by 1, horizontal sep=0.45cm, y descriptions at=edge left},
+    width=0.225\textwidth, height=3.3cm, scale only axis=false,
     xmode=log, log basis x=10, xmin=1, xmax=330,
     xtick={1,2,11,101}, xticklabels={0,1,10,100},
     ymin=0, ymax=1.02, ytick={0,0.5,1},
@@ -27,6 +27,9 @@
     \addplot[vizblue]   table[x expr=\thisrow{d}+1, y=frac] {figures/data/ccdf-vllm-glm.dat};
     \addplot[vizorange] table[x expr=\thisrow{d}+1, y=frac] {figures/data/ccdf-sglang-glm.dat};
     \legend{vLLM, SGLang}
+  \nextgroupplot[title={GLM (GLM-5.3)}]
+    \addplot[vizblue]   table[x expr=\thisrow{d}+1, y=frac] {figures/data/ccdf-vllm-glm53.dat};
+    \addplot[vizorange] table[x expr=\thisrow{d}+1, y=frac] {figures/data/ccdf-sglang-glm53.dat};
   \nextgroupplot[title={DSML (DeepSeek V4.1 Flash)}]
     \addplot[vizblue]   table[x expr=\thisrow{d}+1, y=frac] {figures/data/ccdf-vllm-dsml.dat};
     \addplot[vizorange] table[x expr=\thisrow{d}+1, y=frac] {figures/data/ccdf-sglang-dsml.dat};
@@ -36,10 +39,10 @@
 string-value characters that an engine shows more than $d$ tokens after the earliest parser does; a parser at the
 bound is the line $y = 0$. Calls the engine gets wrong are excluded, which for SGLang on DSML leaves 3,526 of 29,977
 characters.}
-\Description{Four panels, one per format, each with two step curves for vLLM and SGLang, giving the fraction of
-value characters shown more than d tokens late. vLLM's curve is below 0.12 at d = 0 and below 0.02 from d = 2 on in all
-four formats. SGLang's is 1 at d = 0 for Hermes and reaches 0 by d = 10; for Qwen3 XML it is 0.99 at d = 2, 0.50 at
-d = 30 and 0.22 at d = 100; for GLM it is 0.21 at d = 0 and 0 from d = 2; for DSML it is 1 up to d = 2, 0.68 at d = 10
+\Description{Five panels, one per model, each with two step curves for vLLM and SGLang, giving the fraction of
+value characters shown more than d tokens late. vLLM's curve is below 0.12 at d = 0 and below 0.02 from d = 2 on for all
+five models. SGLang's is 1 at d = 0 for Hermes and reaches 0 by d = 10; for Qwen3 XML it is 0.99 at d = 2, 0.50 at
+d = 30 and 0.22 at d = 100; for GLM-4.6V-Flash it is 0.21 at d = 0 and 0 from d = 2, and for GLM-5.3 0.09 at d = 0 and below 0.001 from d = 2; for DSML it is 1 up to d = 2, 0.68 at d = 10
 and 0.12 at d = 30.}
 \label{fig:delays}
 \end{figure*}

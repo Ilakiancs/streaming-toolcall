@@ -8,14 +8,18 @@ fixtures         qwen3-hermes       54    270        9          3        0      
 fixtures         qwen3-xml          58    290        0          0        0       0      0
 heldout-dsml     dsml              352   1760        0          0        0       0      0
 heldout-glm      glm               352   1760        0          0        0       0      0
+heldout-glm53    glm               352   1760        9          3        0       0      0
 heldout-qwen     qwen3-hermes      352   1760       81         21        0       0      0
 heldout-qwen     qwen3-xml         347   1735        0          0        0       0      0
-total                             1658   8290       90         24        0       0      0
+total                             2010  10050       99         27        0       0      0
 
-inputs whose result changed: 24, of which with a call the model never finished: 24
+inputs whose result changed: 27, of which with a call the model never finished: 24
    fixtures qwen3-hermes/bug-sglang-30480-truncated-mid-arguments True
    fixtures qwen3-hermes/truncated-mid-arguments-no-thinking True
    fixtures qwen3-hermes/truncated-second-parallel-call True
+   heldout-glm53 glm-5.3/p03-high-6 False
+   heldout-glm53 glm-5.3/p03-low-0 False
+   heldout-glm53 glm-5.3/p03-low-4 False
    heldout-qwen qwen3-0.6b/p02-think-1 True
    heldout-qwen qwen3-0.6b/p02-think-2 True
    heldout-qwen qwen3-0.6b/p04-nothink-1 True

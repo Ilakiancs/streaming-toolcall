@@ -7,9 +7,9 @@ to a batch semantics, the earliest output after a prefix is what every completio
 that soundness against a parser's own batch result is free, so the optimum needs a fixed reference. We give a
 sufficient condition for bounded delay, and identify five features of current formats under which delay, and
 memory, are unbounded for every parser; for one of them, typed values with a string fallback, we give a streamable
-contract that changes 2 of 1,056 real outputs. We build a checker that certifies earliestness prefix by prefix, and
-a parser that it certifies on every prefix of 6,581 test texts and 1,403 real model outputs. On those outputs, from
-four models, vLLM is within 0.2 tokens of the bound on average, while SGLang shows XML argument values 58 tokens
+contract that changes 2 of 1,408 real outputs. We build a checker that certifies earliestness prefix by prefix, and
+a parser that it certifies on every prefix of 6,581 test texts and 1,755 real model outputs. On those outputs, from
+five models, vLLM is within 0.2 tokens of the bound on average, while SGLang shows XML argument values 58 tokens
 late and DeepSeek calls only once they close; both engines report calls the model never finished as finished ones,
 and vLLM's DeepSeek parsers lose the arguments of finished calls when tokens arrive several per delta.
 On an H100, the earliest parser raises throughput over vLLM's Hermes parser by 18.5\% and 24.4\% in two runs.

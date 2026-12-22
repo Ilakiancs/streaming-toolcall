@@ -1,5 +1,5 @@
-% Figure: vLLM 0.34.0 serving Qwen3-0.6B on one H100 with three tool parsers (medians of 3 repeats).
-% Data: figures/data/server-run{1,2}.dat, from results/server-ab-modal/summary.md and results/server-ab-modal-v2/README.md.
+% Figure: vLLM 0.34.0 serving Qwen3-0.6B on one H100 with three tool parsers (medians of 3 or 6 repeats).
+% Data: figures/data/server-run{1,2,3}.dat, from results/server-ab-modal/summary.md and results/server-ab-modal-v{2,3}/README.md.
 \begin{figure}[t]
 \centering
 \begin{tikzpicture}
@@ -22,17 +22,19 @@
     \legend{passthrough, Hermes, earlystream}
     \addplot[vizorange, only marks, mark=square, mark options={line width=0.9pt}] table[x=streams, y=hermes] {figures/data/server-run2.dat};
     \addplot[vizblue, only marks, mark=o, mark options={line width=0.9pt}] table[x=streams, y=earlystream] {figures/data/server-run2.dat};
+    \addplot[vizorange, only marks, mark=diamond, mark options={line width=0.9pt}] table[x=streams, y=hermes] {figures/data/server-run3.dat};
+    \addplot[vizblue, only marks, mark=diamond, mark options={line width=0.9pt}] table[x=streams, y=earlystream] {figures/data/server-run3.dat};
   \nextgroupplot[title={mean inter-token latency (ms)}, ymin=0, ymax=30, ytick={0,10,20,30}]
     \addplot[vizgray, dashed, line width=0.8pt, mark=none] table[x=streams, y=itl_pass] {figures/data/server-run1.dat};
     \addplot[vizorange, mark=square*] table[x=streams, y=itl_hermes] {figures/data/server-run1.dat};
     \addplot[vizblue, mark=*] table[x=streams, y=itl_es] {figures/data/server-run1.dat};
 \end{groupplot}
 \end{tikzpicture}
-\caption{vLLM~0.34 serving Qwen3-0.6B on one H100 with three tool parsers, medians of three repeats. Filled marks
-are run~1, hollow marks run~2; the dashed line is the no-op passthrough parser. Streams carry 2,000 tokens each,
+\caption{vLLM~0.34 serving Qwen3-0.6B on one H100 with three tool parsers, medians of three repeats (run~3: six). Filled
+marks are run~1, hollow marks run~2, diamonds run~3; the dashed line is the no-op passthrough parser. Streams carry 2,000 tokens each,
 except at 256 streams (1,000).}
 \Description{Left: throughput relative to passthrough is 1.0 for all parsers up to 128 streams; at 256 streams
-earlystream keeps 0.735 and 0.713, Hermes 0.620 and 0.573. Right: mean inter-token latency grows with streams,
+earlystream keeps 0.735, 0.713 and 0.733, Hermes 0.620, 0.573 and 0.580 in three runs. Right: mean inter-token latency grows with streams,
 fastest for Hermes, with earlystream between Hermes and passthrough.}
 \label{fig:server}
 \end{figure}

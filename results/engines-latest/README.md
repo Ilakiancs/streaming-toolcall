@@ -2,7 +2,7 @@
 
 The paper's engine measurements use vLLM 0.34.0 and SGLang 1.0.0. vLLM 0.35.0 (8 Dec 2026) and SGLang 1.0.1
 (19 Dec 2026) came out while the paper was being written, so every engine replay was repeated with them: the
-fixtures, the Qwen, GLM-4.6V-Flash and DeepSeek V4.1 Flash outputs (`bench/engines_earliest.py`,
+fixtures, the Qwen, GLM-4.6V-Flash, GLM-5.3 and DeepSeek V4.1 Flash outputs (`bench/engines_earliest.py`,
 `heldout/evaluate.py`), the chunking check (`bench/chunking.py`), the unfinished-call counts and the DSML
 reference check.
 
@@ -21,8 +21,8 @@ values verbatim"). It now returns the reference decoder's calls on all 290 finis
 and all 335 DSML calls on the generated outputs and 52 of 52 on the fixtures are correct. It still emits a DSML
 invoke only once it has closed: with every call now counted, a value character appears a mean of 113 tokens after
 the earliest parser shows it on the generated outputs (max 382), and the name a median of 38 tokens late. On the
-fixtures the mean is 265 tokens. Every other format, the chunking check (24 inputs change, all with an unfinished
-call) and the unfinished-call counts are identical to 1.0.0.
+fixtures the mean is 265 tokens. Every other format, the chunking check (27 inputs change: 24 with an unfinished
+call, 3 GLM-5.3 outputs with call markup inside a value) and the unfinished-call counts are identical to 1.0.0.
 
 | file | contents |
 |---|---|

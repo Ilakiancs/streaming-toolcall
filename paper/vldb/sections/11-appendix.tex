@@ -11,6 +11,10 @@ the engine replays are \code{bench/engines_earliest.py} and \code{analysis/engin
 Figure~\ref{fig:delays} is \code{analysis/delay_distribution.py}. The server runs are \code{bench/server/} and
 \code{results/server-ab-modal*/}.
 
-The Qwen outputs were generated on an Apple M4 GPU; the GLM outputs on one L40S on Modal (399~s); the DeepSeek
-outputs on Fireworks' serverless endpoint \code{deepseek-v4p1-flash} on 22 Dec 2026, for US\$0.15 (258,176 input and
-60,055 output tokens). The two H100 runs on Modal cost US\$1.29 and US\$1.20.
+The replays on vLLM~0.35.0 and SGLang~1.0.1 are in \code{results/engines-latest/}.
+
+The Qwen outputs were generated on an Apple M4 GPU; the GLM-4.6V-Flash outputs on one L40S on Modal (399~s); the
+DeepSeek outputs on Fireworks' serverless endpoint \code{deepseek-v4p1-flash} on 22 Dec 2026, for US\$0.15 (258,176
+input and 60,055 output tokens); and the GLM-5.3 outputs through Fireworks' \code{glm-5p3-flex} router on the same
+day, for US\$0.29 at published rates (210,304 input and 66,825 output tokens). The three H100 runs on Modal cost
+US\$1.29, US\$1.20 and US\$0.84.
