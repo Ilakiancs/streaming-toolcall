@@ -6,7 +6,7 @@ why that semantics has to be fixed independently of the parser being judged.
 
 \subsection{Messages and the prefix order}
 
-A parser's output is a \emph{message}: a triple $m = (\mathit{content}, \mathit{reasoning}, \mathit{calls})$ of
+A parser's output is a \emph{message}: a triple $m = (\mathit{content},\allowbreak \mathit{reasoning},\allowbreak \mathit{calls})$ of
 two strings and a sequence of calls. A call $(n, x, f)$ has a name $n$, an argument string $x$ (JSON text), and a
 flag $f$ that says whether the call is complete. A streaming client sees a message grow: text is appended to the
 content and the reasoning, calls are appended, and argument text is appended to the last call. The order below

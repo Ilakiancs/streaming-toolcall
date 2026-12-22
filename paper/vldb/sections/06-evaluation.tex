@@ -25,7 +25,7 @@ Tool parsers see the text after the reasoning, as engines split it; five Qwen ou
 which leaves 1,755 outputs.
 
 \para{Engines.} vLLM~0.34.0, through its serving path (\code{ParserManager} to \code{parse_delta}), and
-SGLang~1.0.0, through \code{FunctionCallParser.parse_stream_chunk}. Every input is tokenized once, with the model's
+SGLang~1.0.0, through the \code{parse_stream_chunk} method of its \code{FunctionCallParser}. Every input is tokenized once, with the model's
 own token ids for generated outputs and each format's pinned tokenizer for fixtures, and replayed one token per
 delta, identically for every engine. Llama fixtures are skipped, since no tokenizer is pinned for them. vLLM~0.35.0
 and SGLang~1.0.1 appeared during this work; replayed on them, every result is identical except SGLang's DSML
