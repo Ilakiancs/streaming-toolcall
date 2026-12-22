@@ -16,7 +16,10 @@ fixes this by buffering tool calls until the end of the stream~\cite{calldiff}. 
 earliest bound for whole-turn authorization, and by Proposition~\ref{prop:memory} it pays memory as well as latency.
 A parser whose state depends only on the characters read is chunk-invariant by construction, so it cannot have the
 token-boundary divergences CallDiff measures, and by Proposition~\ref{prop:free} its stream never contradicts its own
-batch result.
+batch result. Several engine behaviours we measure are also reported in the engines' trackers, with fixes under
+review: vLLM's DeepSeek parsers under multi-token deltas~\cite{vllm48342,vllm74093}, SGLang holding Qwen3 XML string
+values and DSML calls until they close~\cite{sglang41313,sglang58383}, and SGLang's GLM detectors not marking unclosed
+calls incomplete~\cite{sglang57956}. Each report targets one parser; the bound measures all of them on one scale.
 
 \para{Earliest query answering.} Our definition transfers earliest query answering from streamed trees to tool
 calls. For queries over streamed XML or JSON, an answer is output as soon as it is selected however the document

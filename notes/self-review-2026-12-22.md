@@ -23,3 +23,11 @@ in `notes/prototype.md`, is now `results/earliest-fuzz-777.txt` (429,788 prefixe
 the GLM and DSML certifications have their own result files; the stale caveat in `results/mutants-earliest.txt` is
 gone, since a full rerun with the current bank gives the same table; and the engine environments are now pinned
 (`bench/requirements-*.txt`) and created by `bench/fetch_engines.sh`.
+
+## Engine bug reports (22 Dec 2026)
+
+Not filed: each finding is already reported, most with a fix under review. vLLM DeepSeek V3/V3.1 parsers under
+multi-token deltas: issues 48342, 72484, 73279, 74093 (fix PRs 67078, 72495, 74100); a test for tokens-per-delta
+independence: PR 76281. SGLang Qwen3 XML string values held whole: PRs 25246, 41313. SGLang DSML calls held until
+`</invoke>`: PR 58383 (names only). SGLang GLM unclosed calls not marked incomplete: PR 57956. SGLang DSML string
+trimming: fixed in 1.0.1. The paper now cites the main reports (§6.3, §7).

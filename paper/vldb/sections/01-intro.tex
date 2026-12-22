@@ -62,9 +62,9 @@ that the format forces on every parser, and delay that a particular implementati
 \item \emph{A measurement of vLLM~0.34 and SGLang~1.0 against the bound} (\S\ref{sec:rq2}, \S\ref{sec:rq3}), token by token on
   fixtures and on real outputs of five models. vLLM is within 0.2 tokens of the bound on average; SGLang shows
   Qwen3-XML values a mean of 58 tokens late and DeepSeek calls only once they close. Both engines report calls the
-  model never finished as finished calls, and SGLang trims whitespace from DeepSeek string values, changing 72 of
-  290 finished outputs. When tokens arrive several per delta, \es{}'s results do not change, while vLLM's DeepSeek
+  model never finished as finished calls, and SGLang~1.0.0 trims whitespace from DeepSeek string values, changing 72 of
+  290 finished outputs (1.0.1 fixes this). When tokens arrive several per delta, \es{}'s results do not change, while vLLM's DeepSeek
   parsers lose the arguments of finished calls. End to end (\S\ref{sec:rq4}), the earliest parser raises throughput over vLLM's Hermes
-  parser by 18.5\% and 24.4\% in two H100 runs at 256 concurrent streams.
+  parser by 18.5--26.4\% in three H100 runs at 256 concurrent streams.
 \end{itemize}
 

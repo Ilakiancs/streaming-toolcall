@@ -139,7 +139,7 @@ parsers update their state by counting special tokens per delta, so when one del
 characters and the call-close token, those characters are lost: a finished call such as \code|{"x":1}| arrives as
 \code|{"x| or with no arguments, and in one fixture the call is not reported at all. In the Hermes fixture, one
 grouping appends \code|{}| to a finished call's arguments, which no longer parse. The DeepSeek parsers are unchanged
-in vLLM~0.35.0. No engine showed a contradicted
+in vLLM~0.35.0; the bug is reported, with fixes under review~\cite{vllm48342,vllm74093}. No engine showed a contradicted
 state under any grouping.
 
 \subsection{RQ3: Calls the model never finished}\label{sec:rq3}
