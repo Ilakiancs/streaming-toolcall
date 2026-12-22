@@ -38,6 +38,7 @@ are archived on Zenodo: [doi:10.5281/zenodo.25503637](https://doi.org/10.5281/ze
 | `analysis/` | analysis of engine results and the data behind the paper's figures |
 | `results/` | every measured output referenced by the paper |
 | `paper/vldb/` | LaTeX source of the paper (PVLDB template) |
+| `paper/arxiv/` | `make.sh` builds the arXiv source bundle from `paper/vldb/` |
 | `notes/` | research notes, in chronological order |
 
 ## Usage
