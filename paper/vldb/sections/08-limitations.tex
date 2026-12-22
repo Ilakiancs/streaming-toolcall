@@ -10,7 +10,7 @@ are those of these seven formats, and another format could add another.
 \para{The reference semantics.} $\M$ is CanIToolCall's contract, with our choices where it is silent: \code{None} for
 a string-or-null value reads as null, and an empty boolean value as the empty string. A different contract gives a
 different $\Earl$; the method carries over, the numbers do not. The declared contract is our proposal, not part of
-CanIToolCall, and no engine implements it. Its impact was measured on the outputs of three models and on the
+CanIToolCall, and no engine implements it. Its impact was measured on the outputs of four models and on the
 fixtures; a model that writes typed values in a looser form than CanIToolCall's coercion accepts would lose calls
 that the fallback keeps as strings.
 

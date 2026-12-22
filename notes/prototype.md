@@ -300,7 +300,7 @@ What it changed in the paper:
   memory coincide: Proposition 3 (new), premises checked on the parser (`eval/memory_witness.py`).
 - First version of the Prop. 3 proof compared total message lengths; messages are ordered field by field, so the
   hypothesis is now "same length in every field" and the script checks it.
-- The published Information and Computation version is still not compared with the preprint.
+- The HAL copy (inria-00491495v1, deposited 6 Sep 2010, after acceptance) is the same file as the preprint; the typeset ScienceDirect version is still not compared (CAPTCHA).
 
 ## Held-out GLM outputs (21 Dec 2026)
 
